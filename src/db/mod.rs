@@ -2,11 +2,7 @@ use anyhow::Result;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json;
-use std::{
-    fs::{self, File},
-    io::Write,
-    path::Path,
-};
+use std::{fs, path::Path};
 
 use crate::{
     dates::{task_in_timeframe, Timeframe},
@@ -41,12 +37,10 @@ impl Default for Db {
 }
 impl Db {
     pub fn init(&mut self) -> Result<()> {
-        // Opens or creates a file at the object's path
+        // Opens the file at the object's path; if there isn't one yet, `save` will create it
         if self.db_path.exists() {
             self.open()
         } else {
-            let mut db_file = File::create(self.db_path.clone())?;
-            db_file.write_all(b"{}")?; // empty json
             Ok(())
         }
     }
@@ -98,6 +92,11 @@ impl Db {
     pub fn open(&mut self) -> Result<()> {
         let read_file =
             fs::read_to_string(self.db_path.as_os_str()).expect("Unable to read in data file");
+        // Before 0.3.4, a first run that failed could leave an empty object behind
+        if read_file.trim() == "{}" {
+            self.tasks = Vec::new();
+            return Ok(());
+        }
         self.tasks = serde_json::from_str(&read_file)?;
         Ok(())
     }
@@ -165,10 +164,8 @@ impl Db {
     // Renumbers tasks starting at 1 again
     pub fn renumber_tasks(&mut self) {
         self.order_tasks();
-        let mut next_id = 1;
-        for task in self.tasks.iter_mut() {
+        for (next_id, task) in (1..).zip(self.tasks.iter_mut()) {
             task.renumber(next_id);
-            next_id += 1
         }
     }
 

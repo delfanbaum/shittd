@@ -1,0 +1,72 @@
+name: Release
+
+# Publishing a GitHub release tests the crate and publishes it to crates.io. Run by hand, it only
+# tests it and does a dry run of the publish: nothing is uploaded.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # crates.io trusts this workflow, in this environment, to publish the crate. There's no token
+    # to keep.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Read the crate's version
+        id: crate
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that the release's tag is that version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.crate.outputs.version }}
+        run: |
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "The tag is $TAG, but Cargo.toml has version $VERSION"
+            exit 1
+          fi
+      - run: cargo test --locked
+      # Also fails if Cargo.lock has a different version from Cargo.toml.
+      - name: Check the package
+        run: cargo publish --dry-run --locked
+      # The first version was published by hand. This also lets a failed run be tried again.
+      - name: See whether it's on crates.io already
+        id: published
+        env:
+          VERSION: ${{ steps.crate.outputs.version }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -A crate-release-workflow \
+            "https://crates.io/api/v1/crates/shittd/$VERSION")
+          case "$code" in
+            200) echo "already=true" >> "$GITHUB_OUTPUT"; echo "$VERSION is there already" ;;
+            404) echo "already=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates.io answered $code"; exit 1 ;;
+          esac
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: github.event_name == 'release' && steps.published.outputs.already == 'false'
+        id: auth
+      - name: Publish
+        if: github.event_name == 'release' && steps.published.outputs.already == 'false'
+        run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

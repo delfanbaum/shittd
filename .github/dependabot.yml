@@ -1,0 +1,16 @@
+# Version updates. Security alerts and security fixes are turned on in the repository's settings.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # One pull request for the routine updates; major versions come on their own.
+      minor-and-patch:
+        update-types: [minor, patch]
+  # The actions the workflows use, which are pinned to a commit.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
