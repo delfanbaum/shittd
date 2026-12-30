@@ -31,18 +31,42 @@ pub struct Task {
     pub created: Timestamp,
 }
 
-impl Task {
-    pub fn update(&mut self, project: Option<String>, due_date: Option<Date>) {
-        if project.is_some() {
-            self.project = project;
+/// What to change about a task. `None` leaves that part alone, and `Some(None)` removes it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Changes {
+    pub name: Option<String>,
+    pub project: Option<Option<String>>,
+    pub due_date: Option<Option<Date>>,
+}
+
+impl Changes {
+    pub fn due(date: Date) -> Changes {
+        Changes {
+            due_date: Some(Some(date)),
+            ..Changes::default()
         }
-        if due_date.is_some() {
+    }
+}
+
+impl Task {
+    pub fn update(&mut self, changes: &Changes) {
+        if let Some(name) = &changes.name {
+            self.name = name.clone();
+        }
+        if let Some(project) = &changes.project {
+            self.project = project.clone();
+        }
+        if let Some(due_date) = changes.due_date {
             self.due_date = due_date;
         }
     }
 
     pub fn finish(&mut self) {
         self.complete = true
+    }
+
+    pub fn reopen(&mut self) {
+        self.complete = false
     }
 }
 

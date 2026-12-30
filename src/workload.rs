@@ -2,9 +2,12 @@
 
 use std::{collections::BTreeSet, fmt, num::NonZeroUsize};
 
-use jiff::{civil::Date, ToSpan};
+use jiff::civil::Date;
 
-use crate::{dates::today, task::Task};
+use crate::{
+    dates::{day_name, today},
+    task::Task,
+};
 
 /// A day with more unfinished tasks than the limit.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,10 +24,8 @@ impl fmt::Display for Overbooked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.day == self.today {
             write!(f, "Today")?;
-        } else if self.day < self.today + 1.year() {
-            write!(f, "{}", self.day.strftime("%a, %b %-d"))?;
         } else {
-            write!(f, "{}", self.day.strftime("%a, %b %-d, %Y"))?;
+            write!(f, "{}", day_name(self.day, self.today))?;
         }
         let s = if self.count == 1 { "" } else { "s" };
         write!(f, " is overbooked: {} task{s}", self.count)?;

@@ -21,6 +21,16 @@ pub fn today() -> Date {
     ZonedDateTime::now().date()
 }
 
+/// `Mon, Jan 4`, with the year if it's a year or more away.
+pub fn day_name(day: Date, today: Date) -> String {
+    let format = if day < today + 1.year() {
+        "%a, %b %-d"
+    } else {
+        "%a, %b %-d, %Y"
+    };
+    day.strftime(format).to_string()
+}
+
 pub fn task_in_timeframe(task: &Task, timeframe: Timeframe) -> bool {
     let today = today();
     match timeframe {

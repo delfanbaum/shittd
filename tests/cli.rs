@@ -271,3 +271,51 @@ fn warns_about_overbooked_days_without_stopping_anything() {
     home.run(&["finish", &id]);
     assert_eq!(warnings(&["list", "all"]), "");
 }
+
+#[test]
+fn finished_tasks_can_be_reopened() {
+    let home = Home::new();
+    home.run(&["add", "a", "b"]);
+    let id = home.id("a");
+    home.run(&["finish", &id]);
+    let error = home.fail(&["reopen", &id, "lll"]);
+    assert!(error.contains("no task `lll`"), "{error}");
+    assert!(home.task("a").complete);
+    home.run(&["reopen", &id]);
+    assert!(!home.task("a").complete);
+}
+
+#[test]
+fn update_renames_one_task_at_a_time() {
+    let home = Home::new();
+    home.run(&["add", "a", "b"]);
+    let (a, b) = (home.id("a"), home.id("b"));
+    home.run(&["update", &a, "--name", "c"]);
+    assert_eq!(home.id("c"), a);
+    let error = home.fail(&["update", &a, &b, "--name", "d"]);
+    assert!(error.contains("one task at a time"), "{error}");
+    let error = home.fail(&["update", &a, "--name", " "]);
+    assert!(error.contains("needs a name"), "{error}");
+    assert_eq!(home.id("c"), a);
+}
+
+#[test]
+fn update_can_remove_a_project_or_date() {
+    let home = Home::new();
+    home.run(&["add", "a", "-p", "p", "-d", "2030-01-01"]);
+    let id = home.id("a");
+    home.run(&["update", &id, "--no-project"]);
+    assert_eq!(home.task("a").project, None);
+    assert_eq!(due(&home.task("a")), "2030-01-01");
+    home.run(&["update", &id, "--no-date"]);
+    assert_eq!(home.task("a").due_date, None);
+    let output = home.try_run(&["update", &id, "-p", "p", "--no-project"]);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
+}
+
+#[test]
+fn no_command_prints_help_when_nobody_is_there() {
+    let output = Home::new().try_run(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Usage: shittd"));
+}

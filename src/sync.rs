@@ -30,6 +30,16 @@ pub struct Synced {
     pub sent: usize,
 }
 
+impl std::fmt::Display for Synced {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.received == 0 && self.sent == 0 {
+            write!(f, "Already up to date")
+        } else {
+            write!(f, "Synced: {} in, {} out", self.received, self.sent)
+        }
+    }
+}
+
 pub(crate) struct Git<'a> {
     pub dir: &'a Path,
 }

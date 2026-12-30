@@ -211,10 +211,13 @@ impl Store {
                 },
             }
         }
-        for task in &mut chosen {
-            let before = task.clone();
-            change(task);
-            if *task != before {
+        let before = chosen.clone();
+        chosen.iter_mut().for_each(&mut change);
+        if chosen.iter().any(|task| task.name.trim().is_empty()) {
+            bail!("a task needs a name");
+        }
+        for (task, before) in chosen.iter().zip(&before) {
+            if task != before {
                 self.write(task)?;
             }
         }

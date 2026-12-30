@@ -10,6 +10,11 @@ other commands will stop and remind you. The old file is left alone.
 - IDs are three characters, like `k3f`, and never change. `renumber` is gone.
 - New `shittd sync` shares tasks through a git repository.
 - New `shittd check` looks for problems without changing anything.
+- `shittd` with no command opens a terminal UI: your tasks as a list by day, or on
+  a board. Build with `--no-default-features` to leave it out.
+- New `shittd reopen` for tasks that weren't finished after all.
+- `update` can rename a task with `--name`, and remove its project or date with
+  `--no-project` and `--no-date`.
 - New optional `shittd mcp` server, so an AI assistant can manage your tasks.
   Install with `--features mcp` to get it.
 - New optional config file: where tasks live, whether `clean` keeps finished

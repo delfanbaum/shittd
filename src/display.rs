@@ -7,7 +7,7 @@ use textwrap::core::display_width;
 const MAX_PROJECT_WIDTH: usize = 20;
 
 /// Wide enough for the longest project, but no more than a quarter of the table.
-fn project_width(tasks: &[Task], table_width: usize) -> usize {
+pub(crate) fn project_width(tasks: &[Task], table_width: usize) -> usize {
     let heading = "Project".len();
     let longest = tasks
         .iter()

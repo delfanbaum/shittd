@@ -9,4 +9,6 @@ pub mod migrate;
 pub mod store;
 pub mod sync;
 pub mod task;
+#[cfg(feature = "tui")]
+pub mod tui;
 pub mod workload;

@@ -26,7 +26,12 @@ fastrand = "2"
 toml = "1.2.3"
 rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "transport-io"], optional = true }
 tokio = { version = "1", default-features = false, features = ["rt", "io-std"], optional = true }
+ratatui = { version = "0.30.2", optional = true }
+unicode-width = { version = "0.2", optional = true }
 
 [features]
+default = ["tui"]
+# The interactive terminal UI. Turn it off to build for targets without one, such as WASI.
+tui = ["dep:ratatui", "dep:unicode-width"]
 # `shittd mcp`, for letting an AI assistant manage your tasks. Off unless asked for.
 mcp = ["dep:rmcp", "dep:tokio"]

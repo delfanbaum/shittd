@@ -9,15 +9,16 @@ A simple CLI tool for managing the shit you've got to do.
 $ shittd --help
 A manager for your shit to do
 
-Usage: shittd <COMMAND>
+Usage: shittd [COMMAND]
 
 Commands:
   add      Adds one or more tasks to the list
   list     Lists incomplete and completed tasks
   finish   Finishes one or many tasks by ID
+  reopen   Reopens finished tasks by ID
   push     Pushes task(s) off to the following day, or optionally a specific
            calendar date
-  update   Updates task(s) by project and/or date
+  update   Updates task(s) by name, project and/or date
   soon     Lists the tasks due in the next three days
   clean    Removes completed tasks from the list
   sync     Syncs tasks with a git remote, if you've set one up
@@ -35,6 +36,21 @@ $ shittd <COMMAND> --help
 
 **Pro tip**: I like to alias it to `std` to save some keystrokes. That said, `std`
 wasn't really what I wanted to have the package listed as, so.
+
+## The TUI
+
+`shittd` on its own opens your tasks in the terminal, as a list by day. `v`
+switches to a board, with a column for each of the next few days and then the
+rest. `?` lists all the keys:
+
+* `j`/`k` (and `h`/`l` on the board) move around
+* `space` finishes a task, or reopens it
+* `a` adds a task and `e` edits one: its name, project and date
+* `t` and `T` move it to today or tomorrow, and `H`/`L` a day earlier or later
+* `f` shows one project at a time, and `D` shows or hides finished tasks
+* `S` syncs, if you've set that up, and `r` reloads
+
+Everything it does, the commands can do too.
 
 ## Task Model
 
@@ -122,4 +138,5 @@ command line, so you can switch between them freely.
 ## Installation
 
 To install the project on your machine, run `cargo install shittd`
-or clone the repo and run `cargo install --path <path-to-clone>`.
+or clone the repo and run `cargo install --path <path-to-clone>`. Add
+`--no-default-features` for just the commands, without the TUI.

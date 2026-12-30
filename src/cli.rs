@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[command(about="A manager for your shit to do", long_about = None)]
 pub struct Cli {
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -43,6 +43,12 @@ pub enum Commands {
         #[arg(value_name = "TASK_ID")]
         tasks: Vec<String>,
     },
+    /// Reopens finished tasks by ID
+    #[command(arg_required_else_help = true)]
+    Reopen {
+        #[arg(value_name = "TASK_ID")]
+        tasks: Vec<String>,
+    },
     /// Pushes task(s) off to the following day, or optionally a specific calendar date
     #[command(arg_required_else_help = true)]
     Push {
@@ -53,18 +59,30 @@ pub enum Commands {
         #[arg(short, long)]
         date: Option<String>,
     },
-    /// Updates task(s) by project and/or date
+    /// Updates task(s) by name, project and/or date
     #[command(arg_required_else_help = true)]
     Update {
         #[arg(value_name = "TASK_ID")]
         tasks: Vec<String>,
 
+        /// A new name, for one task at a time
+        #[arg(short, long)]
+        name: Option<String>,
+
         #[arg(short, long)]
         project: Option<String>,
+
+        /// Take the task(s) out of their project
+        #[arg(long, conflicts_with = "project")]
+        no_project: bool,
 
         /// The new due date: `today`, `tomorrow`, or one like 2027-01-31
         #[arg(short, long)]
         date: Option<String>,
+
+        /// Remove the due date
+        #[arg(long, conflicts_with = "date")]
+        no_date: bool,
     },
     /// Lists the tasks due in the next three days
     Soon,

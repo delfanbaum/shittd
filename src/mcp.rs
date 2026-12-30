@@ -23,7 +23,7 @@ use crate::{
     dates::{today, Timeframe},
     store::{Store, TaskFilter},
     sync::sync,
-    task::{parse_date, Task},
+    task::{parse_date, Changes, Task},
     workload::overbooked,
 };
 
@@ -131,11 +131,14 @@ impl Server {
                 bail!("give a new project or due date");
             }
             let due_date = date_from(args.due_date)?;
+            let changes = Changes {
+                name: None,
+                project: args.project.map(Some),
+                due_date: due_date.map(Some),
+            };
             let config = Config::load()?;
             let store = Store::open(&config)?;
-            let changed = store.change(&some(args.ids)?, |task| {
-                task.update(args.project.clone(), due_date)
-            })?;
+            let changed = store.change(&some(args.ids)?, |task| task.update(&changes))?;
             let moved = if due_date.is_some() {
                 &changed[..]
             } else {

@@ -1,7 +1,9 @@
+#[cfg(feature = "tui")]
+use std::io::{stdin, stdout, IsTerminal};
 use std::process::ExitCode;
 
 use anyhow::{bail, Error, Result};
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use jiff::{civil::Date, ToSpan};
 use shittd::{
     check::check,
@@ -12,18 +14,36 @@ use shittd::{
     migrate,
     store::{Store, TaskFilter},
     sync::sync,
-    task::{parse_date, Task},
+    task::{parse_date, Changes, Task},
     workload::overbooked,
 };
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let result = match Cli::parse().command {
+        Some(command) => run(command),
+        None => run_bare(),
+    };
+    match result {
         Ok(code) => code,
         Err(e) => {
             eprintln!("error: {e:#}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// `shittd` with no command opens the TUI, if there's someone there to use it.
+fn run_bare() -> Result<ExitCode> {
+    #[cfg(feature = "tui")]
+    if stdin().is_terminal() && stdout().is_terminal() {
+        let config = Config::load()?;
+        let store = Store::open(&config)?;
+        shittd::tui::run(config, store)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    eprint!("{}", Cli::command().render_help());
+    // What clap uses when a command is missing
+    Ok(ExitCode::from(2))
 }
 
 fn run(command: Commands) -> Result<ExitCode> {
@@ -83,7 +103,7 @@ fn run(command: Commands) -> Result<ExitCode> {
                 None => today() + 1.day(),
             };
             let store = Store::open(&config)?;
-            let moved = store.change(&tasks, |task| task.update(None, Some(date)))?;
+            let moved = store.change(&tasks, |task| task.update(&Changes::due(date)))?;
             show(
                 &config,
                 &store,
@@ -93,12 +113,23 @@ fn run(command: Commands) -> Result<ExitCode> {
         }
         Commands::Update {
             tasks,
+            name,
             project,
+            no_project,
             date,
+            no_date,
         } => {
+            if name.is_some() && tasks.len() > 1 {
+                bail!("`--name` only works on one task at a time");
+            }
             let date = date.as_deref().map(date_from).transpose()?;
+            let changes = Changes {
+                name,
+                project: project.map(Some).or(no_project.then_some(None)),
+                due_date: date.map(Some).or(no_date.then_some(None)),
+            };
             let store = Store::open(&config)?;
-            let changed = store.change(&tasks, |task| task.update(project.clone(), date))?;
+            let changed = store.change(&tasks, |task| task.update(&changes))?;
             let moved = if date.is_some() { &changed[..] } else { &[] };
             show(
                 &config,
@@ -112,18 +143,23 @@ fn run(command: Commands) -> Result<ExitCode> {
             store.change(&tasks, |task| task.finish())?;
             show(&config, &store, &[TaskFilter::Time(Timeframe::Today)], &[])?;
         }
+        Commands::Reopen { tasks } => {
+            let store = Store::open(&config)?;
+            let reopened = store.change(&tasks, |task| task.reopen())?;
+            show(
+                &config,
+                &store,
+                &[TaskFilter::Time(Timeframe::Today)],
+                &reopened,
+            )?;
+        }
         Commands::Clean => {
             let store = Store::open(&config)?;
             store.clean()?;
             show(&config, &store, &[TaskFilter::Time(Timeframe::Today)], &[])?;
         }
         Commands::Sync => {
-            let synced = sync(&config)?;
-            if synced.received == 0 && synced.sent == 0 {
-                println!("Already up to date");
-            } else {
-                println!("Synced: {} in, {} out", synced.received, synced.sent);
-            }
+            println!("{}", sync(&config)?);
         }
         Commands::Check => {
             let problems = check(&config)?;
