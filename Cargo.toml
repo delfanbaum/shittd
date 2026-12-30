@@ -1,6 +1,6 @@
 [package]
 name = "shittd"
-version = "0.3.3"
+version = "0.3.4"
 edition = "2021"
 description = "A silly CLI tool for managing the shit you have to do"
 repository = "https://github.com/delfanbaum/shittd"
@@ -8,6 +8,7 @@ readme = "README.md"
 license = "Apache-2.0"
 keywords = ["cli", "shittd", "task-manager", "tasks", "todos"]
 categories = ["command-line-utilities"]
+exclude = ["/.github"]
 
 [dependencies]
 clap = {version="4.5.16", features = ["derive"]}
@@ -20,3 +21,6 @@ ansi_term = "0.12.1"
 tabled = "0.20.0"
 term_size = "0.3.2"
 textwrap = "0.16.1"
+
+[dev-dependencies]
+tempfile = "3"

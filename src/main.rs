@@ -57,10 +57,7 @@ fn main() {
             project,
             date,
         } => {
-            let update_date = match date {
-                Some(date) => Some(parse_date(date).expect("Unable to parse date")),
-                None => None,
-            };
+            let update_date = date.map(|date| parse_date(date).expect("Unable to parse date"));
             db.update_tasks(tasks, project, update_date);
             println!("{}", list_std(&db.tasks, Timeframe::Today));
         }
