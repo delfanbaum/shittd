@@ -209,3 +209,11 @@ fn migrates_an_empty_object_and_rejects_nonsense() {
 fn renumber_says_why_it_is_gone() {
     assert!(Home::new().fail(&["renumber"]).contains("same ID for good"));
 }
+
+#[cfg(not(feature = "mcp"))]
+#[test]
+fn a_build_without_mcp_says_how_to_get_it() {
+    let home = Home::new();
+    assert!(home.fail(&["mcp"]).contains("--features mcp"));
+    assert!(!home.run(&["--help"]).contains("mcp"));
+}

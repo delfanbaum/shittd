@@ -45,7 +45,7 @@ jobs:
             echo "The tag is $TAG, but Cargo.toml has version $VERSION"
             exit 1
           fi
-      - run: cargo test --locked
+      - run: cargo test --locked --all-features
       # Also fails if Cargo.lock has a different version from Cargo.toml.
       - name: Check the package
         run: cargo publish --dry-run --locked

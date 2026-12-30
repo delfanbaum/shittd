@@ -3,6 +3,8 @@ pub mod cli;
 pub mod config;
 pub mod dates;
 pub mod display;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 pub mod migrate;
 pub mod store;
 pub mod sync;

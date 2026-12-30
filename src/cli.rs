@@ -82,6 +82,9 @@ pub enum Commands {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Runs an MCP server, so an AI assistant can manage your tasks
+    #[command(hide = cfg!(not(feature = "mcp")))]
+    Mcp,
     /// Gone, as IDs no longer change; kept to say so
     #[command(hide = true)]
     Renumber,

@@ -29,6 +29,17 @@ fn run(command: Commands) -> Result<ExitCode> {
     if let Commands::Renumber = command {
         bail!("`renumber` is gone: each task now keeps the same ID for good");
     }
+    if let Commands::Mcp = command {
+        #[cfg(feature = "mcp")]
+        shittd::mcp::serve()?;
+        #[cfg(not(feature = "mcp"))]
+        bail!(
+            "this shittd was built without the MCP server. To add it, run \
+             `cargo install shittd --features mcp`"
+        );
+        #[cfg(feature = "mcp")]
+        return Ok(ExitCode::SUCCESS);
+    }
     let config = Config::load()?;
 
     match command {
@@ -126,7 +137,7 @@ fn run(command: Commands) -> Result<ExitCode> {
                 println!("The old file is still there, and you can delete it when you're happy.");
             }
         }
-        Commands::Renumber => unreachable!("handled above"),
+        Commands::Mcp | Commands::Renumber => unreachable!("handled above"),
     }
     Ok(ExitCode::SUCCESS)
 }

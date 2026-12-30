@@ -10,6 +10,8 @@ other commands will stop and remind you. The old file is left alone.
 - IDs are three characters, like `k3f`, and never change. `renumber` is gone.
 - New `shittd sync` shares tasks through a git repository.
 - New `shittd check` looks for problems without changing anything.
+- New optional `shittd mcp` server, so an AI assistant can manage your tasks.
+  Install with `--features mcp` to get it.
 - New optional config file: where tasks live, whether `clean` keeps finished
   tasks, and syncing.
 - `list --project` shows one project.

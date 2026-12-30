@@ -92,6 +92,26 @@ It commits your tasks (and nothing else in the repository), merges what's on the
 remote, and pushes. If a task was changed in both places, it undoes the merge,
 tells you which one, and leaves your tasks as they were.
 
+## Letting an AI assistant manage your tasks
+
+The command line is the main way to use shittd. If you'd also like to tell
+Claude (or another assistant that speaks MCP) to do it, install shittd with the
+optional server:
+
+```
+cargo install shittd --features mcp
+```
+
+Then, for Claude Code:
+
+```
+claude mcp add --scope user shittd -- shittd mcp
+```
+
+It can list, add, update and finish tasks, look for problems, and sync if you've
+set that up. It can't clean or migrate. It uses the same config and tasks as the
+command line, so you can switch between them freely.
+
 ## Installation
 
 To install the project on your machine, run `cargo install shittd`

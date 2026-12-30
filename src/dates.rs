@@ -3,6 +3,12 @@ use chrono::{Days, Local, Weekday};
 use clap::ValueEnum;
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Debug)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(serde::Deserialize, rmcp::schemars::JsonSchema),
+    serde(rename_all = "lowercase"),
+    schemars(crate = "rmcp::schemars", inline)
+)]
 pub enum Timeframe {
     Today,
     Tomorrow,

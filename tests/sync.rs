@@ -196,3 +196,35 @@ fn says_what_is_missing() {
     git(&a.tasks_dir, &["checkout", "-q", "-b", "other"]);
     assert!(a.fail(&["sync"]).contains("`other`"));
 }
+
+#[cfg(feature = "mcp")]
+#[test]
+fn syncs_through_the_mcp_server() {
+    use std::io::Write;
+    let remote = remote();
+    let (a, b) = pair(remote.path());
+    a.run(&["add", "sent by mcp"]);
+    let mut command = a.command(&["mcp"]);
+    let mut child = command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = std::io::BufRead::lines(std::io::BufReader::new(child.stdout.take().unwrap()));
+    let hello = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#;
+    writeln!(stdin, "{hello}").unwrap();
+    lines.next().unwrap().unwrap();
+    writeln!(
+        stdin,
+        r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#
+    )
+    .unwrap();
+    writeln!(stdin, r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"sync_tasks","arguments":{{}}}}}}"#).unwrap();
+    let reply = lines.next().unwrap().unwrap();
+    assert!(reply.contains(r#"commits_sent\":1"#), "{reply}");
+    drop(stdin);
+    child.wait().unwrap();
+    b.run(&["sync"]);
+    b.task("sent by mcp");
+}
