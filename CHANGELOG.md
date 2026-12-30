@@ -15,6 +15,7 @@ other commands will stop and remind you. The old file is left alone.
 - New optional config file: where tasks live, whether `clean` keeps finished
   tasks, and syncing.
 - `list --project` shows one project.
+- `list` shows whole project names, instead of the first seven letters.
 - Dates can be `today` or `tomorrow`, as in `shittd push k3f --date tomorrow`.
 - `add` with both `--due-date` and `--today` is an error, rather than ignoring
   `--today`.
