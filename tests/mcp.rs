@@ -191,3 +191,26 @@ fn never_migrates_by_itself() {
     assert!(!home.tasks_dir.exists());
     client.close();
 }
+
+#[test]
+fn passes_on_overbooked_days() {
+    let home = Home::new();
+    home.config("task_load_warning = 1\n");
+    let mut client = Client::new(&home);
+    let warning = json!(["Tue, Jan 1, 2030 is overbooked: 2 tasks (your limit is 1)"]);
+
+    let args = json!({ "names": ["a", "b"], "due_date": "2030-01-01" });
+    assert_eq!(client.call("add_tasks", args).unwrap()["warnings"], warning);
+    let args = json!({ "timeframe": "all" });
+    let listed = client.call("list_tasks", args).unwrap();
+    assert_eq!(listed["warnings"], warning);
+
+    let id = home.id("a");
+    let args = json!({ "ids": [&id], "due_date": "2030-01-02" });
+    let moved = client.call("update_tasks", args).unwrap();
+    assert_eq!(moved["warnings"], json!([]));
+    let args = json!({ "ids": [&id], "due_date": "2030-01-01" });
+    let moved = client.call("update_tasks", args).unwrap();
+    assert_eq!(moved["warnings"], warning);
+    client.close();
+}

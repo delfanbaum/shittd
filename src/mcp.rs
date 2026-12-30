@@ -24,6 +24,7 @@ use crate::{
     store::{Store, TaskFilter},
     sync::sync,
     task::{parse_date, Task},
+    workload::overbooked,
 };
 
 struct Server;
@@ -66,26 +67,29 @@ struct FinishArgs {
 #[tool_router]
 impl Server {
     #[tool(
-        description = "List tasks, with their IDs and today's date. Files that can't be read are listed as problems.",
+        description = "List tasks, with their IDs and today's date. Files that can't be read are listed as problems, and days with more tasks than the user's limit as warnings.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_tasks(&self, Parameters(args): Parameters<ListArgs>) -> Result<String, String> {
         blocking(move || {
             let mut filters = vec![TaskFilter::Time(args.timeframe.unwrap_or(Timeframe::Today))];
             filters.extend(args.project.map(TaskFilter::Project));
-            let loaded = open()?.load()?;
+            let config = Config::load()?;
+            let loaded = Store::open(&config)?.load()?;
+            let tasks = loaded.filter(&filters);
             let problems: Vec<String> = loaded.problems.iter().map(|p| p.to_string()).collect();
             Ok(json!({
                 "today": today(),
-                "tasks": describe(&loaded.filter(&filters)),
+                "tasks": describe(&tasks),
                 "problems": problems,
+                "warnings": warnings(&config, &loaded.tasks, &tasks),
             }))
         })
         .await
     }
 
     #[tool(
-        description = "Add one or more tasks. Returns them with their new IDs.",
+        description = "Add one or more tasks. Returns them with their new IDs, and a warning if that day is now over the user's limit: tell the user.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -98,14 +102,19 @@ impl Server {
                 bail!("give at least one name");
             }
             let due_date = date_from(args.due_date)?;
-            let added = open()?.add(&args.names, args.project, due_date)?;
-            Ok(json!({ "added": describe(&added) }))
+            let config = Config::load()?;
+            let store = Store::open(&config)?;
+            let added = store.add(&args.names, args.project, due_date)?;
+            Ok(json!({
+                "added": describe(&added),
+                "warnings": warnings_after(&config, &store, &added),
+            }))
         })
         .await
     }
 
     #[tool(
-        description = "Change the project or due date of tasks. Returns the changed tasks: check their names are the ones you meant. If any ID is wrong, nothing changes.",
+        description = "Change the project or due date of tasks. Returns the changed tasks: check their names are the ones you meant. Also returns a warning if the new day is over the user's limit: tell the user. If any ID is wrong, nothing changes.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -122,10 +131,20 @@ impl Server {
                 bail!("give a new project or due date");
             }
             let due_date = date_from(args.due_date)?;
-            let changed = open()?.change(&some(args.ids)?, |task| {
+            let config = Config::load()?;
+            let store = Store::open(&config)?;
+            let changed = store.change(&some(args.ids)?, |task| {
                 task.update(args.project.clone(), due_date)
             })?;
-            Ok(json!({ "updated": describe(&changed) }))
+            let moved = if due_date.is_some() {
+                &changed[..]
+            } else {
+                &[]
+            };
+            Ok(json!({
+                "updated": describe(&changed),
+                "warnings": warnings_after(&config, &store, moved),
+            }))
         })
         .await
     }
@@ -231,6 +250,22 @@ fn date_from(value: Option<String>) -> Result<Option<Date>> {
     value
         .map(|date| parse_date(&date).map_err(Error::msg))
         .transpose()
+}
+
+fn warnings(config: &Config, all: &[Task], concerning: &[Task]) -> Vec<String> {
+    overbooked(all, concerning, config.task_load_warning)
+        .iter()
+        .map(|day| day.to_string())
+        .collect()
+}
+
+/// For after a change. It's already saved, so trouble reading it back isn't reported as a failure:
+/// the assistant might try again and add everything twice.
+fn warnings_after(config: &Config, store: &Store, moved: &[Task]) -> Vec<String> {
+    match store.load() {
+        Ok(loaded) => warnings(config, &loaded.tasks, moved),
+        Err(_) => Vec::new(),
+    }
 }
 
 fn describe(tasks: &[Task]) -> Vec<Value> {

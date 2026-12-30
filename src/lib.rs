@@ -9,3 +9,4 @@ pub mod migrate;
 pub mod store;
 pub mod sync;
 pub mod task;
+pub mod workload;

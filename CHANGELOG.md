@@ -14,6 +14,7 @@ other commands will stop and remind you. The old file is left alone.
   Install with `--features mcp` to get it.
 - New optional config file: where tasks live, whether `clean` keeps finished
   tasks, and syncing.
+- New `task_load_warning` setting warns you when a day has too many tasks.
 - `list --project` shows one project.
 - `list` shows whole project names, instead of the first seven letters.
 - Dates can be `today` or `tomorrow`, as in `shittd push k3f --date tomorrow`.

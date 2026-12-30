@@ -72,11 +72,18 @@ tasks_dir = "~/Repos/my-tasks/tasks"
 # Have `clean` move finished tasks to a done/ folder instead of deleting them
 preserve_history = false
 
+# Warn about days with more tasks than this. Leave it out for no warnings
+task_load_warning = 5
+
 # Only if you want to sync with git
 [sync]
 remote = "origin"
 branch = "main"
 ```
+
+With `task_load_warning` set, shittd tells you when a day you're listing, or
+moving something to, has too much on it. It's only a warning. Overdue tasks count
+towards today; finished ones, and ones with no date, don't count.
 
 ## Syncing
 

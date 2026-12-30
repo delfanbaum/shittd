@@ -12,7 +12,8 @@ use shittd::{
     migrate,
     store::{Store, TaskFilter},
     sync::sync,
-    task::parse_date,
+    task::{parse_date, Task},
+    workload::overbooked,
 };
 
 fn main() -> ExitCode {
@@ -54,25 +55,41 @@ fn run(command: Commands) -> Result<ExitCode> {
                 None => due_today.then(today),
             };
             let store = Store::open(&config)?;
-            for task in store.add(&tasks, project, due_date)? {
+            let added = store.add(&tasks, project, due_date)?;
+            for task in &added {
                 println!("Added {}: {}", task.id, task.name);
             }
-            show(&store, &[TaskFilter::Time(Timeframe::Today)])?;
+            show(
+                &config,
+                &store,
+                &[TaskFilter::Time(Timeframe::Today)],
+                &added,
+            )?;
         }
         Commands::List { timeframe, project } => {
             let mut filters = vec![TaskFilter::Time(timeframe)];
             filters.extend(project.map(TaskFilter::Project));
-            show(&Store::open(&config)?, &filters)?;
+            show(&config, &Store::open(&config)?, &filters, &[])?;
         }
-        Commands::Soon => show(&Store::open(&config)?, &[TaskFilter::Time(Timeframe::Soon)])?,
+        Commands::Soon => show(
+            &config,
+            &Store::open(&config)?,
+            &[TaskFilter::Time(Timeframe::Soon)],
+            &[],
+        )?,
         Commands::Push { tasks, date } => {
             let date = match date {
                 Some(date) => date_from(&date)?,
                 None => today() + 1.day(),
             };
             let store = Store::open(&config)?;
-            store.change(&tasks, |task| task.update(None, Some(date)))?;
-            show(&store, &[TaskFilter::Time(Timeframe::Today)])?;
+            let moved = store.change(&tasks, |task| task.update(None, Some(date)))?;
+            show(
+                &config,
+                &store,
+                &[TaskFilter::Time(Timeframe::Today)],
+                &moved,
+            )?;
         }
         Commands::Update {
             tasks,
@@ -81,18 +98,24 @@ fn run(command: Commands) -> Result<ExitCode> {
         } => {
             let date = date.as_deref().map(date_from).transpose()?;
             let store = Store::open(&config)?;
-            store.change(&tasks, |task| task.update(project.clone(), date))?;
-            show(&store, &[TaskFilter::Time(Timeframe::Today)])?;
+            let changed = store.change(&tasks, |task| task.update(project.clone(), date))?;
+            let moved = if date.is_some() { &changed[..] } else { &[] };
+            show(
+                &config,
+                &store,
+                &[TaskFilter::Time(Timeframe::Today)],
+                moved,
+            )?;
         }
         Commands::Finish { tasks } => {
             let store = Store::open(&config)?;
             store.change(&tasks, |task| task.finish())?;
-            show(&store, &[TaskFilter::Time(Timeframe::Today)])?;
+            show(&config, &store, &[TaskFilter::Time(Timeframe::Today)], &[])?;
         }
         Commands::Clean => {
             let store = Store::open(&config)?;
             store.clean()?;
-            show(&store, &[TaskFilter::Time(Timeframe::Today)])?;
+            show(&config, &store, &[TaskFilter::Time(Timeframe::Today)], &[])?;
         }
         Commands::Sync => {
             let synced = sync(&config)?;
@@ -146,13 +169,19 @@ fn date_from(value: &str) -> Result<Date> {
     parse_date(value).map_err(Error::msg)
 }
 
-/// Prints the matching tasks, and a warning for each file that couldn't be read.
-fn show(store: &Store, filters: &[TaskFilter]) -> Result<()> {
+/// Prints the matching tasks, and warnings: files that couldn't be read, and overbooked days among
+/// the tasks shown or just `moved`.
+fn show(config: &Config, store: &Store, filters: &[TaskFilter], moved: &[Task]) -> Result<()> {
     let loaded = store.load()?;
     // blank line for beauty reasons
-    println!("\n{}", list_std(&loaded.filter(filters)));
+    let mut shown = loaded.filter(filters);
+    println!("\n{}", list_std(&shown));
     for problem in &loaded.problems {
         eprintln!("warning: {problem}");
+    }
+    shown.extend_from_slice(moved);
+    for day in overbooked(&loaded.tasks, &shown, config.task_load_warning) {
+        eprintln!("warning: {day}");
     }
     Ok(())
 }

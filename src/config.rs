@@ -2,6 +2,7 @@
 
 use std::{
     env, fs, io,
+    num::NonZeroUsize,
     path::{Path, PathBuf},
 };
 
@@ -13,6 +14,8 @@ pub struct Config {
     pub tasks_dir: PathBuf,
     /// Whether `clean` archives finished tasks instead of deleting them
     pub preserve_history: bool,
+    /// Warn about days with more tasks than this
+    pub task_load_warning: Option<NonZeroUsize>,
     /// Only set by people who sync with git
     pub sync: Option<SyncConfig>,
 }
@@ -40,6 +43,7 @@ impl Default for SyncConfig {
 struct ConfigFile {
     tasks_dir: Option<String>,
     preserve_history: bool,
+    task_load_warning: Option<NonZeroUsize>,
     sync: Option<SyncConfig>,
 }
 
@@ -107,6 +111,7 @@ impl Config {
         Ok(Config {
             tasks_dir,
             preserve_history: file.preserve_history,
+            task_load_warning: file.task_load_warning,
             sync: file.sync,
         })
     }
@@ -125,17 +130,19 @@ mod tests {
         let config = parse("").unwrap();
         assert_eq!(config.tasks_dir, Path::new("/home/me/.shittd"));
         assert!(!config.preserve_history);
+        assert!(config.task_load_warning.is_none());
         assert!(config.sync.is_none());
     }
 
     #[test]
     fn reads_every_setting() {
         let config = parse(
-            "tasks_dir = \"~/repo/tasks\"\npreserve_history = true\n[sync]\nbranch = \"trunk\"\n",
+            "tasks_dir = \"~/repo/tasks\"\npreserve_history = true\ntask_load_warning = 5\n[sync]\nbranch = \"trunk\"\n",
         )
         .unwrap();
         assert_eq!(config.tasks_dir, Path::new("/home/me/repo/tasks"));
         assert!(config.preserve_history);
+        assert_eq!(config.task_load_warning, NonZeroUsize::new(5));
         let sync = config.sync.unwrap();
         assert_eq!(
             (sync.remote.as_str(), sync.branch.as_str()),
@@ -147,6 +154,7 @@ mod tests {
     fn rejects_mistakes() {
         assert!(parse("task_dir = \"/x\"").is_err());
         assert!(parse("tasks_dir = \"relative\"").is_err());
+        assert!(parse("task_load_warning = 0").is_err());
         assert!(parse("[sync]\nremote = \"--upload-pack=x\"").is_err());
     }
 }

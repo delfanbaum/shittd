@@ -242,3 +242,32 @@ fn a_build_without_mcp_says_how_to_get_it() {
     assert!(home.fail(&["mcp"]).contains("--features mcp"));
     assert!(!home.run(&["--help"]).contains("mcp"));
 }
+
+#[test]
+fn warns_about_overbooked_days_without_stopping_anything() {
+    let home = Home::new();
+    let warnings = |args: &[&str]| {
+        let output = home.try_run(args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let overbooked = "Tue, Jan 1, 2030 is overbooked: 2 tasks (your limit is 1)";
+
+    // Off unless it's asked for
+    assert_eq!(warnings(&["add", "a", "b", "-d", "2030-01-01"]), "");
+    home.config("task_load_warning = 1\n");
+    assert_eq!(warnings(&["list"]), "");
+    assert!(warnings(&["list", "all"]).contains(overbooked));
+
+    let id = home.id("a");
+    assert_eq!(warnings(&["push", &id, "-d", "2030-01-02"]), "");
+    assert!(warnings(&["update", &id, "-d", "2030-01-01"]).contains(overbooked));
+    assert_eq!(due(&home.task("a")), "2030-01-01");
+    // Not moved, so nothing new to say
+    assert_eq!(warnings(&["update", &id, "-p", "p"]), "");
+    // Other projects still count
+    assert!(warnings(&["list", "all", "-p", "p"]).contains(overbooked));
+
+    home.run(&["finish", &id]);
+    assert_eq!(warnings(&["list", "all"]), "");
+}
