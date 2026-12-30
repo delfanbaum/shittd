@@ -34,10 +34,10 @@ impl Task {
     }
 
     pub fn update(&mut self, project: Option<String>, due_date: Option<NaiveDate>) {
-        if self.project.is_none() {
+        if project.is_some() {
             self.project = project;
         }
-        if self.due_date.is_none() {
+        if due_date.is_some() {
             self.due_date = due_date;
         }
     }

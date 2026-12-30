@@ -1,5 +1,5 @@
-pub mod db;
-pub mod task;
 pub mod cli;
-pub mod display;
 pub mod dates;
+pub mod db;
+pub mod display;
+pub mod task;
