@@ -1,5 +1,14 @@
+pub mod check;
 pub mod cli;
+pub mod config;
 pub mod dates;
-pub mod db;
 pub mod display;
+#[cfg(feature = "mcp")]
+pub mod mcp;
+pub mod migrate;
+pub mod store;
+pub mod sync;
 pub mod task;
+#[cfg(feature = "tui")]
+pub mod tui;
+pub mod workload;

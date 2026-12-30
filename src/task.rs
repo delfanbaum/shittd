@@ -1,43 +1,62 @@
-use chrono::{DateTime, Days, Local, NaiveDate};
+use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+use crate::dates::today;
+
+/// Lowercase letters and digits, without the lookalikes `l`, `1`, `o` and `0`
+const ID_ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+pub const ID_LENGTH: usize = 3;
+
+/// One task, stored as `<id>.toml`.
+///
+/// Unknown fields are an error, because rewriting the file would lose them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Task {
-    pub id: u8,
+    /// The file's name, so it isn't repeated inside
+    #[serde(skip)]
+    pub id: String,
     pub name: String,
     /// Eventually this will be like a foreign key
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// Date at which at ask is actually due
-    pub due_date: Option<NaiveDate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<Date>,
     /// Date after which task is no longer valid and can be removed
-    pub invalid_date: Option<NaiveDate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invalid_date: Option<Date>,
     pub complete: bool,
+    /// Keeps tasks in the order they were added, as IDs are random
+    pub created: Timestamp,
 }
 
-impl Default for Task {
-    fn default() -> Self {
-        Task {
-            id: 0,
-            name: "Some Task".to_string(),
-            project: None,
-            due_date: None,
-            invalid_date: None,
-            complete: false,
+/// What to change about a task. `None` leaves that part alone, and `Some(None)` removes it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Changes {
+    pub name: Option<String>,
+    pub project: Option<Option<String>>,
+    pub due_date: Option<Option<Date>>,
+}
+
+impl Changes {
+    pub fn due(date: Date) -> Changes {
+        Changes {
+            due_date: Some(Some(date)),
+            ..Changes::default()
         }
     }
 }
 
 impl Task {
-    // pushing sets the date to "tomorrow"
-    pub fn push(&mut self) {
-        self.due_date = Some(Local::now().date_naive() + Days::new(1))
-    }
-
-    pub fn update(&mut self, project: Option<String>, due_date: Option<NaiveDate>) {
-        if project.is_some() {
-            self.project = project;
+    pub fn update(&mut self, changes: &Changes) {
+        if let Some(name) = &changes.name {
+            self.name = name.clone();
         }
-        if due_date.is_some() {
+        if let Some(project) = &changes.project {
+            self.project = project.clone();
+        }
+        if let Some(due_date) = changes.due_date {
             self.due_date = due_date;
         }
     }
@@ -46,23 +65,116 @@ impl Task {
         self.complete = true
     }
 
-    pub fn renumber(&mut self, new_id: u8) {
-        self.id = new_id
+    pub fn reopen(&mut self) {
+        self.complete = false
     }
 }
 
-pub fn parse_date(value: String) -> Result<NaiveDate, String> {
-    if let Ok(date) = value.parse::<DateTime<Local>>() {
-        Ok(date.date_naive())
-    } else {
-        let date = value
-            .parse::<NaiveDate>()
-            .map_err(|e| format!("Need a valid RFC3339-formatted date or datetime: {e}"))?;
-        Ok(date
-            .and_hms_opt(0, 0, 0)
-            .unwrap()
-            .and_local_timezone(Local)
-            .unwrap()
-            .date_naive())
+pub fn random_id() -> String {
+    (0..ID_LENGTH)
+        .map(|_| ID_ALPHABET[fastrand::usize(..ID_ALPHABET.len())] as char)
+        .collect()
+}
+
+pub fn is_valid_id(id: &str) -> bool {
+    id.len() == ID_LENGTH && id.bytes().all(|b| ID_ALPHABET.contains(&b))
+}
+
+/// Incomplete tasks first, then by due date, then in the order they were added
+pub fn order_tasks(tasks: &mut [Task]) {
+    tasks.sort_by(|a, b| {
+        (a.complete, a.due_date, a.created, &a.id).cmp(&(b.complete, b.due_date, b.created, &b.id))
+    });
+}
+
+/// Reads `today`, `tomorrow` or a calendar date.
+pub fn parse_date(value: &str) -> Result<Date, String> {
+    match value.trim().to_lowercase().as_str() {
+        "today" => return Ok(today()),
+        "tomorrow" => return Ok(today() + 1.day()),
+        _ => {}
+    }
+    if let Ok(time) = value.parse::<Timestamp>() {
+        return Ok(time.to_zoned_datetime(TimeZone::system()).date());
+    }
+    // Unlike `parse`, this allows 2027-1-31
+    Date::strptime("%Y-%m-%d", value)
+        .ok()
+        // It also allows 27-01-31, as in the year 27
+        .filter(|date| date.year() >= 1000)
+        .ok_or_else(|| {
+            format!("`{value}` isn't a date. Use `today`, `tomorrow`, or a date like 2027-01-31")
+        })
+}
+
+pub fn task_in_project(task: &Task, project: &str) -> bool {
+    task.project.as_deref() == Some(project)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(id: &str, complete: bool, due: Option<&str>, created: i64) -> Task {
+        Task {
+            id: id.to_string(),
+            name: id.to_string(),
+            project: None,
+            due_date: due.map(|d| parse_date(d).unwrap()),
+            invalid_date: None,
+            complete,
+            created: Timestamp::from_second(created).unwrap(),
+        }
+    }
+
+    #[test]
+    fn orders_by_complete_then_date_then_age() {
+        let mut tasks = vec![
+            task("f", true, Some("2030-01-01"), 1),
+            task("e", true, None, 1),
+            task("d", false, Some("2030-01-02"), 1),
+            task("b", false, Some("2030-01-01"), 2),
+            task("c", false, Some("2030-01-01"), 3),
+            task("a", false, None, 9),
+        ];
+        order_tasks(&mut tasks);
+        let ids: String = tasks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, "abcdef");
+    }
+
+    #[test]
+    fn reads_dates() {
+        let day = jiff::civil::date(2030, 1, 5);
+        for good in ["2030-01-05", "2030-1-5"] {
+            assert_eq!(parse_date(good), Ok(day), "{good}");
+        }
+        for bad in [
+            "",
+            "2030-02-30",
+            "2030-01-05x",
+            "27-01-31",
+            "0027-01-31",
+            "yesterday",
+            "todayish",
+        ] {
+            assert!(parse_date(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn random_ids_are_valid() {
+        assert!((0..1000).all(|_| is_valid_id(&random_id())));
+        for bad in ["", "ab", "abcd", "ab1", "ABC", "a/b", "é2"] {
+            assert!(!is_valid_id(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_task_survives_its_file() {
+        let mut before = task("k3f", false, Some("2030-01-01"), 5);
+        before.name = "Buy \"milk\"\nand = eggs ☕".to_string();
+        let mut after: Task = toml::from_str(&toml::to_string(&before).unwrap()).unwrap();
+        after.id = "k3f".to_string();
+        assert_eq!(before, after);
     }
 }

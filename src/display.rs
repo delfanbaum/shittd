@@ -1,16 +1,35 @@
-use crate::{
-    dates::{task_in_timeframe, Timeframe},
-    task::Task,
-};
-use chrono::Local;
+use crate::{dates::today, task::Task};
 use tabled::{builder::Builder, settings::Style as TabledStyle};
-use term_size::dimensions;
+use terminal_size::{terminal_size, Width};
+use textwrap::core::display_width;
 
-pub fn list_std(tasks: &[Task], timeframe: Timeframe) -> String {
+/// The widest the project column gets. Longer names wrap.
+const MAX_PROJECT_WIDTH: usize = 20;
+
+/// Wide enough for the longest project, but no more than a quarter of the table.
+pub(crate) fn project_width(tasks: &[Task], table_width: usize) -> usize {
+    let heading = "Project".len();
+    let longest = tasks
+        .iter()
+        .filter_map(|task| task.project.as_deref())
+        .map(display_width)
+        .max()
+        .unwrap_or(0);
+    let limit = (table_width / 4).clamp(heading, MAX_PROJECT_WIDTH);
+    longest.clamp(heading, limit)
+}
+
+pub fn list_std(tasks: &[Task]) -> String {
+    // term info
+    let width = terminal_size().map_or(80, |(Width(width), _)| usize::from(width).min(100));
+    list_with_width(tasks, width)
+}
+
+fn list_with_width(tasks: &[Task], width: usize) -> String {
     let mut builder = Builder::new();
 
-    let (proj_len, date_len, done_len) = (" Project ".len(), " %Y-%m-%d ".len(), " Done ".len());
-    let max_display_width = 100;
+    let (date_len, done_len) = (" %Y-%m-%d ".len(), " Done ".len());
+    let project_width = project_width(tasks, width);
 
     // header style TK
     builder.push_record([
@@ -21,33 +40,23 @@ pub fn list_std(tasks: &[Task], timeframe: Timeframe) -> String {
         "Done".to_string(),
     ]);
 
-    // term info
-    let (width, _) = match dimensions() {
-        Some((w, _)) => {
-            if w > max_display_width {
-                (max_display_width, 0)
-            } else {
-                (w, 0)
-            }
-        }
-        None => (80, 0),
-    };
-
     let text_width = {
-        width - 3 // ID plus
-        - 12 // the separators
-        - proj_len
-        - date_len
-        - done_len
+        let others = 3 // ID plus
+            + 12 // the separators
+            + project_width + 2 // and its padding
+            + date_len
+            + done_len;
+        // however narrow the terminal, leave some room for the task
+        width.saturating_sub(others).max(10)
     };
 
-    let mut group_date = Local::now().date_naive();
+    let mut group_date = today();
 
-    for task in tasks.iter().filter(|t| task_in_timeframe(t, timeframe)) {
+    for task in tasks.iter() {
         let mut wrapped_text = String::new();
         let wrapped_lines = textwrap::wrap(task.name.as_str(), text_width);
         for line in wrapped_lines {
-            let whitespace = " ".repeat(text_width - line.len());
+            let whitespace = " ".repeat(text_width.saturating_sub(display_width(&line)));
             wrapped_text.push_str(&format!("{line}{whitespace}\n"));
         }
         // remove trailing newline
@@ -70,18 +79,18 @@ pub fn list_std(tasks: &[Task], timeframe: Timeframe) -> String {
                     builder.push_record(["", "", "", "", ""]);
                 }
                 // bind date to variable
-                date.format("%Y-%m-%d").to_string()
+                date.to_string()
             }
             None => "".into(),
         };
 
         let display_project: String = match &task.project {
-            Some(project) => project.chars().take("project".len()).collect(),
+            Some(project) => textwrap::wrap(project, project_width).join("\n"),
             None => "".into(),
         };
 
         builder.push_record([
-            task.id.to_string(),
+            task.id.clone(),
             wrapped_text,
             display_project,
             display_date,
@@ -89,6 +98,43 @@ pub fn list_std(tasks: &[Task], timeframe: Timeframe) -> String {
         ])
     }
 
-    println!(); // blank line for beauty reasons
     builder.build().with(TabledStyle::modern()).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(project: &str, width: usize) -> String {
+        let task = Task {
+            id: "k3f".to_string(),
+            name: "a task with a name long enough to need wrapping".to_string(),
+            project: Some(project.to_string()),
+            due_date: Some(today()),
+            invalid_date: None,
+            complete: false,
+            created: jiff::Timestamp::UNIX_EPOCH,
+        };
+        list_with_width(&[task], width)
+    }
+
+    fn widest(table: &str) -> usize {
+        table.lines().map(display_width).max().unwrap()
+    }
+
+    #[test]
+    fn shows_the_whole_project() {
+        let table = table("winter-break", 80);
+        assert!(table.contains(" winter-break "), "{table}");
+        assert!(widest(&table) <= 80, "{table}");
+    }
+
+    #[test]
+    fn wraps_long_projects_to_fit() {
+        for width in [60, 80, 100] {
+            let table = table("a-project-with-a-really-long-name", width);
+            assert!(widest(&table) <= width, "{table}");
+            assert!(table.contains("name"), "{table}");
+        }
+    }
 }
