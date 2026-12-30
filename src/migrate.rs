@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use anyhow::{bail, Context, Result};
-use chrono::{NaiveDate, Utc};
+use jiff::{civil::Date, Timestamp};
 use serde::Deserialize;
 
 use crate::{store::Store, task::Task};
@@ -14,8 +14,8 @@ struct OldTask {
     id: u64,
     name: String,
     project: Option<String>,
-    due_date: Option<NaiveDate>,
-    invalid_date: Option<NaiveDate>,
+    due_date: Option<Date>,
+    invalid_date: Option<Date>,
     complete: bool,
 }
 
@@ -29,7 +29,7 @@ pub fn read_old(path: &Path) -> Result<Vec<(u64, Task)>> {
     }
     let old: Vec<OldTask> = serde_json::from_str(&text)
         .with_context(|| format!("{} isn't a shittd task list", path.display()))?;
-    let now = Utc::now();
+    let now = Timestamp::now();
     Ok(old
         .into_iter()
         .map(|old| {

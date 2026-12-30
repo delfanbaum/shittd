@@ -1,6 +1,6 @@
 use crate::task::Task;
-use chrono::{Days, Local, Weekday};
 use clap::ValueEnum;
+use jiff::{civil::Date, ToSpan, ZonedDateTime};
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Debug)]
 #[cfg_attr(
@@ -17,13 +17,20 @@ pub enum Timeframe {
     All,
 }
 
+pub fn today() -> Date {
+    ZonedDateTime::now().date()
+}
+
 pub fn task_in_timeframe(task: &Task, timeframe: Timeframe) -> bool {
-    let today = Local::now().date_naive();
+    let today = today();
     match timeframe {
         Timeframe::Today => task.due_date <= Some(today),
-        Timeframe::Tomorrow => task.due_date <= Some(today + Days::new(1)),
-        Timeframe::Week => task.due_date <= Some(today.week(Weekday::Mon).last_day()),
-        Timeframe::Soon => task.due_date <= Some(today + Days::new(3)),
+        Timeframe::Tomorrow => task.due_date <= Some(today + 1.day()),
+        Timeframe::Week => {
+            let until_sunday = 7 - today.weekday().to_monday_one_offset();
+            task.due_date <= Some(today + until_sunday.days())
+        }
+        Timeframe::Soon => task.due_date <= Some(today + 3.days()),
         Timeframe::All => true,
     }
 }

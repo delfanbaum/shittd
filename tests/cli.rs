@@ -53,6 +53,31 @@ fn a_bad_date_changes_nothing() {
 }
 
 #[test]
+fn today_and_tomorrow_work_wherever_a_date_does() {
+    let home = Home::new();
+    let today = shittd::dates::today();
+    let tomorrow = today.tomorrow().unwrap().to_string();
+    let today = today.to_string();
+
+    home.run(&["add", "a", "-d", "tomorrow"]);
+    assert_eq!(due(&home.task("a")), tomorrow);
+    let id = home.id("a");
+    home.run(&["update", &id, "-d", "Today"]);
+    assert_eq!(due(&home.task("a")), today);
+    home.run(&["push", &id, "-d", "TOMORROW"]);
+    assert_eq!(due(&home.task("a")), tomorrow);
+}
+
+#[test]
+fn a_due_date_and_today_together_are_an_error() {
+    let home = Home::new();
+    let output = home.try_run(&["add", "a", "-d", "2030-01-01", "--today"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
+    assert!(!home.tasks_dir.exists());
+}
+
+#[test]
 fn listing_writes_nothing() {
     let home = Home::new();
     home.run(&["list"]);

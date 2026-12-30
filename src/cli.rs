@@ -20,12 +20,12 @@ pub enum Commands {
         /// Optionally provide a project name for a task (for sorting)
         #[arg(short, long)]
         project: Option<String>,
-        /// Optionally provide a due date for this task
+        /// Optionally provide a due date: `today`, `tomorrow`, or one like 2027-01-31
         #[arg(short, long)]
         due_date: Option<String>,
 
         /// Optionally, set the due date to today
-        #[arg(short, long)]
+        #[arg(short, long, conflicts_with = "due_date")]
         today: bool,
     },
     /// Lists incomplete and completed tasks
@@ -49,6 +49,7 @@ pub enum Commands {
         #[arg(value_name = "TASK_ID")]
         tasks: Vec<String>,
 
+        /// The new due date: `today`, `tomorrow`, or one like 2027-01-31
         #[arg(short, long)]
         date: Option<String>,
     },
@@ -61,6 +62,7 @@ pub enum Commands {
         #[arg(short, long)]
         project: Option<String>,
 
+        /// The new due date: `today`, `tomorrow`, or one like 2027-01-31
         #[arg(short, long)]
         date: Option<String>,
     },

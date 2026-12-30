@@ -1,13 +1,13 @@
 use std::process::ExitCode;
 
 use anyhow::{bail, Error, Result};
-use chrono::{Days, Local, NaiveDate};
 use clap::Parser;
+use jiff::{civil::Date, ToSpan};
 use shittd::{
     check::check,
     cli::{Cli, Commands},
     config::{legacy_path, Config},
-    dates::Timeframe,
+    dates::{today, Timeframe},
     display::list_std,
     migrate,
     store::{Store, TaskFilter},
@@ -47,11 +47,11 @@ fn run(command: Commands) -> Result<ExitCode> {
             tasks,
             project,
             due_date,
-            today,
+            today: due_today,
         } => {
             let due_date = match due_date {
                 Some(date) => Some(date_from(&date)?),
-                None => today.then(|| Local::now().date_naive()),
+                None => due_today.then(today),
             };
             let store = Store::open(&config)?;
             for task in store.add(&tasks, project, due_date)? {
@@ -68,7 +68,7 @@ fn run(command: Commands) -> Result<ExitCode> {
         Commands::Push { tasks, date } => {
             let date = match date {
                 Some(date) => date_from(&date)?,
-                None => Local::now().date_naive() + Days::new(1),
+                None => today() + 1.day(),
             };
             let store = Store::open(&config)?;
             store.change(&tasks, |task| task.update(None, Some(date)))?;
@@ -142,7 +142,7 @@ fn run(command: Commands) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn date_from(value: &str) -> Result<NaiveDate> {
+fn date_from(value: &str) -> Result<Date> {
     parse_date(value).map_err(Error::msg)
 }
 

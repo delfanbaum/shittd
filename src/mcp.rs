@@ -6,7 +6,7 @@
 use std::env;
 
 use anyhow::{bail, Context, Error, Result};
-use chrono::{Local, NaiveDate};
+use jiff::civil::Date;
 use rmcp::{
     handler::server::wrapper::Parameters,
     schemars::{self, JsonSchema},
@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use crate::{
     check::check,
     config::Config,
-    dates::Timeframe,
+    dates::{today, Timeframe},
     store::{Store, TaskFilter},
     sync::sync,
     task::{parse_date, Task},
@@ -43,7 +43,7 @@ struct AddArgs {
     names: Vec<String>,
     /// A project for all of them
     project: Option<String>,
-    /// When all of them are due, as YYYY-MM-DD
+    /// When all of them are due, as `today`, `tomorrow` or YYYY-MM-DD
     due_date: Option<String>,
 }
 
@@ -53,7 +53,7 @@ struct UpdateArgs {
     ids: Vec<String>,
     /// The new project. Leave out to keep the current one
     project: Option<String>,
-    /// The new due date, as YYYY-MM-DD. Leave out to keep the current one
+    /// The new due date, as `today`, `tomorrow` or YYYY-MM-DD. Leave out to keep the current one
     due_date: Option<String>,
 }
 
@@ -76,7 +76,7 @@ impl Server {
             let loaded = open()?.load()?;
             let problems: Vec<String> = loaded.problems.iter().map(|p| p.to_string()).collect();
             Ok(json!({
-                "today": Local::now().date_naive(),
+                "today": today(),
                 "tasks": describe(&loaded.filter(&filters)),
                 "problems": problems,
             }))
@@ -227,7 +227,7 @@ fn some(ids: Vec<String>) -> Result<Vec<String>> {
     Ok(ids)
 }
 
-fn date_from(value: Option<String>) -> Result<Option<NaiveDate>> {
+fn date_from(value: Option<String>) -> Result<Option<Date>> {
     value
         .map(|date| parse_date(&date).map_err(Error::msg))
         .transpose()

@@ -1,5 +1,7 @@
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
+
+use crate::dates::today;
 
 /// Lowercase letters and digits, without the lookalikes `l`, `1`, `o` and `0`
 const ID_ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
@@ -20,17 +22,17 @@ pub struct Task {
     pub project: Option<String>,
     /// Date at which at ask is actually due
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub due_date: Option<NaiveDate>,
+    pub due_date: Option<Date>,
     /// Date after which task is no longer valid and can be removed
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub invalid_date: Option<NaiveDate>,
+    pub invalid_date: Option<Date>,
     pub complete: bool,
     /// Keeps tasks in the order they were added, as IDs are random
-    pub created: DateTime<Utc>,
+    pub created: Timestamp,
 }
 
 impl Task {
-    pub fn update(&mut self, project: Option<String>, due_date: Option<NaiveDate>) {
+    pub fn update(&mut self, project: Option<String>, due_date: Option<Date>) {
         if project.is_some() {
             self.project = project;
         }
@@ -61,13 +63,20 @@ pub fn order_tasks(tasks: &mut [Task]) {
     });
 }
 
-pub fn parse_date(value: &str) -> Result<NaiveDate, String> {
-    if let Ok(date) = value.parse::<DateTime<Local>>() {
-        return Ok(date.date_naive());
+/// Reads `today`, `tomorrow` or a calendar date.
+pub fn parse_date(value: &str) -> Result<Date, String> {
+    match value.trim().to_lowercase().as_str() {
+        "today" => return Ok(today()),
+        "tomorrow" => return Ok(today() + 1.day()),
+        _ => {}
     }
-    value
-        .parse::<NaiveDate>()
-        .map_err(|_| format!("`{value}` isn't a date. Write it like 2027-01-31"))
+    if let Ok(time) = value.parse::<Timestamp>() {
+        return Ok(time.to_zoned_datetime(TimeZone::system()).date());
+    }
+    // Unlike `parse`, this allows 2027-1-31
+    Date::strptime("%Y-%m-%d", value).map_err(|_| {
+        format!("`{value}` isn't a date. Use `today`, `tomorrow`, or a date like 2027-01-31")
+    })
 }
 
 pub fn task_in_project(task: &Task, project: &str) -> bool {
@@ -86,7 +95,7 @@ mod tests {
             due_date: due.map(|d| parse_date(d).unwrap()),
             invalid_date: None,
             complete,
-            created: DateTime::from_timestamp(created, 0).unwrap(),
+            created: Timestamp::from_second(created).unwrap(),
         }
     }
 
@@ -103,6 +112,17 @@ mod tests {
         order_tasks(&mut tasks);
         let ids: String = tasks.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, "abcdef");
+    }
+
+    #[test]
+    fn reads_dates() {
+        let day = jiff::civil::date(2030, 1, 5);
+        for good in ["2030-01-05", "2030-1-5"] {
+            assert_eq!(parse_date(good), Ok(day), "{good}");
+        }
+        for bad in ["", "2030-02-30", "2030-01-05x", "yesterday", "todayish"] {
+            assert!(parse_date(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{bail, Context, Result};
-use chrono::{NaiveDate, TimeDelta, Utc};
+use jiff::{civil::Date, Timestamp, ToSpan};
 
 use crate::{
     config::{legacy_path, Config},
@@ -152,9 +152,9 @@ impl Store {
         &self,
         names: &[String],
         project: Option<String>,
-        due_date: Option<NaiveDate>,
+        due_date: Option<Date>,
     ) -> Result<Vec<Task>> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let tasks = names
             .iter()
             .map(|name| Task {
@@ -177,9 +177,9 @@ impl Store {
             bail!("a task needs a name");
         }
         let mut used = self.used_ids()?;
-        for (i, task) in (0..).zip(tasks.iter_mut()) {
+        for (i, task) in (0i64..).zip(tasks.iter_mut()) {
             task.id = new_id(&mut used)?;
-            task.created += TimeDelta::microseconds(i);
+            task.created += i.microseconds();
         }
         for (i, task) in tasks.iter().enumerate() {
             if let Err(e) = self.write(task) {

@@ -45,7 +45,7 @@ finished or updating it. It never changes
 * An optional `project` if you like to organize things like that
 (`shittd list --project <name>` shows just one)
 * An optional `due_date` that will determine what shows up in the default `list`
-(as well as `soon`)
+(as well as `soon`). Write it as `today`, `tomorrow` or a date like `2027-01-31`
 * A yet-to-be-utilized optional `invalid_date` after which an item will no
 longer show up on the list
 * A completion Boolean

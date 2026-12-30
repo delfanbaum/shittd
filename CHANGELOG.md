@@ -15,6 +15,10 @@ other commands will stop and remind you. The old file is left alone.
 - New optional config file: where tasks live, whether `clean` keeps finished
   tasks, and syncing.
 - `list --project` shows one project.
+- Dates can be `today` or `tomorrow`, as in `shittd push k3f --date tomorrow`.
+- `add` with both `--due-date` and `--today` is an error, rather than ignoring
+  `--today`.
+- Dates are handled by `jiff`, as `chrono` is no longer maintained.
 - An ID that doesn't exist is an error, rather than being ignored.
 - Mistakes such as a bad date give a short message instead of a crash.
 - Listing tasks with accents or emoji, or in a narrow terminal, no longer crashes.

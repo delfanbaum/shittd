@@ -1,5 +1,4 @@
-use crate::task::Task;
-use chrono::Local;
+use crate::{dates::today, task::Task};
 use tabled::{builder::Builder, settings::Style as TabledStyle};
 use term_size::dimensions;
 use textwrap::core::display_width;
@@ -41,7 +40,7 @@ pub fn list_std(tasks: &[Task]) -> String {
         width.saturating_sub(others).max(10)
     };
 
-    let mut group_date = Local::now().date_naive();
+    let mut group_date = today();
 
     for task in tasks.iter() {
         let mut wrapped_text = String::new();
@@ -70,7 +69,7 @@ pub fn list_std(tasks: &[Task]) -> String {
                     builder.push_record(["", "", "", "", ""]);
                 }
                 // bind date to variable
-                date.format("%Y-%m-%d").to_string()
+                date.to_string()
             }
             None => "".into(),
         };
