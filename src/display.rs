@@ -1,6 +1,6 @@
 use crate::{dates::today, task::Task};
 use tabled::{builder::Builder, settings::Style as TabledStyle};
-use term_size::dimensions;
+use terminal_size::{terminal_size, Width};
 use textwrap::core::display_width;
 
 /// The widest the project column gets. Longer names wrap.
@@ -21,7 +21,7 @@ pub(crate) fn project_width(tasks: &[Task], table_width: usize) -> usize {
 
 pub fn list_std(tasks: &[Task]) -> String {
     // term info
-    let width = dimensions().map_or(80, |(width, _)| width.min(100));
+    let width = terminal_size().map_or(80, |(Width(width), _)| usize::from(width).min(100));
     list_with_width(tasks, width)
 }
 

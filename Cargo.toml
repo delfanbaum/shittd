@@ -18,8 +18,8 @@ anyhow = "1.0.9"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.127"
 jiff = { version = "1.0.3", features = ["serde"] }
-tabled = "0.20.0"
-term_size = "0.3.2"
+tabled = "0.22.0"
+terminal_size = "0.4.4"
 textwrap = "0.16.1"
 tempfile = "3"
 fastrand = "2"
