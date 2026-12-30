@@ -1,7 +1,9 @@
 [package]
 name = "shittd"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2021"
+# File locks need this.
+rust-version = "1.89"
 description = "A silly CLI tool for managing the shit you have to do"
 repository = "https://github.com/delfanbaum/shittd"
 readme = "README.md"
@@ -16,16 +18,12 @@ anyhow = "1.0.9"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.127"
 chrono = {version="0.4.38", features = ["serde"] }
-home = "0.5.9"
-ansi_term = "0.12.1"
 tabled = "0.20.0"
 term_size = "0.3.2"
 textwrap = "0.16.1"
-directories = "6.0.0"
-rusqlite = { version = "0.39.0", features = ["bundled", "chrono"], optional=true }
+tempfile = "3"
+fastrand = "2"
+toml = "1.2.3"
 
 [features]
-sqlite = ["dep:rusqlite"]
-
-[dev-dependencies]
-tempfile = "3"
+sqlite = []

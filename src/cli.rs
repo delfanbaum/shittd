@@ -1,8 +1,9 @@
 use crate::dates::Timeframe;
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
-#[command(name = "shittd")]
+#[command(name = "shittd", version)]
 #[command(about="A manager for your shit to do", long_about = None)]
 pub struct Cli {
     #[command(subcommand)]
@@ -40,13 +41,13 @@ pub enum Commands {
     /// Finishes one or many tasks by ID
     Finish {
         #[arg(value_name = "TASK_ID")]
-        task_id: Vec<u8>,
+        tasks: Vec<String>,
     },
     /// Pushes task(s) off to the following day, or optionally a specific calendar date
     #[command(arg_required_else_help = true)]
     Push {
         #[arg(value_name = "TASK_ID")]
-        tasks: Vec<u8>,
+        tasks: Vec<String>,
 
         #[arg(short, long)]
         date: Option<String>,
@@ -55,7 +56,7 @@ pub enum Commands {
     #[command(arg_required_else_help = true)]
     Update {
         #[arg(value_name = "TASK_ID")]
-        tasks: Vec<u8>,
+        tasks: Vec<String>,
 
         #[arg(short, long)]
         project: Option<String>,
@@ -65,9 +66,23 @@ pub enum Commands {
     },
     /// Lists the tasks due in the next three days
     Soon,
-    /// Renumbers task IDs
-    Renumber,
     /// Removes completed tasks from the list
     #[command(aliases = ["clear"])]
     Clean,
+    /// Syncs tasks with a git remote, if you've set one up
+    Sync,
+    /// Looks for problems with your tasks and config, without changing anything
+    Check,
+    /// Brings over tasks from before version 0.4
+    Migrate {
+        /// The old file, if it isn't ~/.shittd.json
+        file: Option<PathBuf>,
+
+        /// Show what would happen without doing it
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Gone, as IDs no longer change; kept to say so
+    #[command(hide = true)]
+    Renumber,
 }

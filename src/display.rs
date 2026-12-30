@@ -2,6 +2,7 @@ use crate::task::Task;
 use chrono::Local;
 use tabled::{builder::Builder, settings::Style as TabledStyle};
 use term_size::dimensions;
+use textwrap::core::display_width;
 
 pub fn list_std(tasks: &[Task]) -> String {
     let mut builder = Builder::new();
@@ -31,11 +32,13 @@ pub fn list_std(tasks: &[Task]) -> String {
     };
 
     let text_width = {
-        width - 3 // ID plus
-        - 12 // the separators
-        - proj_len
-        - date_len
-        - done_len
+        let others = 3 // ID plus
+            + 12 // the separators
+            + proj_len
+            + date_len
+            + done_len;
+        // however narrow the terminal, leave some room for the task
+        width.saturating_sub(others).max(10)
     };
 
     let mut group_date = Local::now().date_naive();
@@ -44,7 +47,7 @@ pub fn list_std(tasks: &[Task]) -> String {
         let mut wrapped_text = String::new();
         let wrapped_lines = textwrap::wrap(task.name.as_str(), text_width);
         for line in wrapped_lines {
-            let whitespace = " ".repeat(text_width - line.len());
+            let whitespace = " ".repeat(text_width.saturating_sub(display_width(&line)));
             wrapped_text.push_str(&format!("{line}{whitespace}\n"));
         }
         // remove trailing newline
@@ -78,7 +81,7 @@ pub fn list_std(tasks: &[Task]) -> String {
         };
 
         builder.push_record([
-            task.id.to_string(),
+            task.id.clone(),
             wrapped_text,
             display_project,
             display_date,
@@ -86,6 +89,5 @@ pub fn list_std(tasks: &[Task]) -> String {
         ])
     }
 
-    println!(); // blank line for beauty reasons
     builder.build().with(TabledStyle::modern()).to_string()
 }

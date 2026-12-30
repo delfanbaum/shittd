@@ -1,6 +1,9 @@
+pub mod check;
 pub mod cli;
 pub mod config;
 pub mod dates;
-pub mod db;
 pub mod display;
+pub mod migrate;
+pub mod store;
+pub mod sync;
 pub mod task;

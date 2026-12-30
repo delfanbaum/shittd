@@ -12,19 +12,19 @@ A manager for your shit to do
 Usage: shittd <COMMAND>
 
 Commands:
-  add       Adds one or more tasks to the list
-  list      Lists incomplete and completed tasks
-  finish    Finishes one or many tasks by ID
-  push      Pushes task(s) off to the following day, or optionally a
-            specific calendar date
-  update    Updates task(s) by project and/or date
-  soon      Lists the tasks due in the next three days
-  renumber  Renumbers task IDs
-  clean     Removes completed tasks from the list
-  help      Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help  Print help
+  add      Adds one or more tasks to the list
+  list     Lists incomplete and completed tasks
+  finish   Finishes one or many tasks by ID
+  push     Pushes task(s) off to the following day, or optionally a specific
+           calendar date
+  update   Updates task(s) by project and/or date
+  soon     Lists the tasks due in the next three days
+  clean    Removes completed tasks from the list
+  sync     Syncs tasks with a git remote, if you've set one up
+  check    Looks for problems with your tasks and config, without changing
+           anything
+  migrate  Brings over tasks from before version 0.4
+  help     Print this message or the help of the given subcommand(s)
 ```
 
 For information about individual commands, run:
@@ -40,22 +40,57 @@ wasn't really what I wanted to have the package listed as, so.
 
 A task is made up of a few things:
 
-* An `id` that you use for saying something's finished or updating it
-* An optional `project` if you like to organize things like that (listing by
-project is a feature forthcoming)
+* An `id`, three characters like `k3f`, that you use for saying something's
+finished or updating it. It never changes
+* An optional `project` if you like to organize things like that
+(`shittd list --project <name>` shows just one)
 * An optional `due_date` that will determine what shows up in the default `list`
 (as well as `soon`)
 * A yet-to-be-utilized optional `invalid_date` after which an item will no
 longer show up on the list
-* And, finally, a completion Boolean. 
+* A completion Boolean
+* And, finally, when it was `created`, which keeps the list in order
 
-## Database Model
+## Where tasks live
 
-Right now the database is just a json file located at `.shittd.json` in your
-home directory. The database is currently modeled off of
-[tinydb](https://tinydb.readthedocs.io/en/latest/). Something... different?
-better? will be available eventually.
+Each task is a small TOML file in `~/.shittd`, named after its ID.
 
+**Upgrading from before 0.4?** Your tasks were in `~/.shittd.json`. Run
+`shittd migrate --dry-run` to see what will happen, then `shittd migrate`. It
+leaves the old file alone. If you want your tasks in a git repository, set
+`tasks_dir` (below) first.
+
+## Configuration
+
+You don't need any. To change something, create `~/.config/shittd/config.toml`
+(or set `$SHITTD_CONFIG` to a file somewhere else):
+
+```toml
+# Where to keep tasks. A full path, or one starting with ~/
+tasks_dir = "~/Repos/my-tasks/tasks"
+
+# Have `clean` move finished tasks to a done/ folder instead of deleting them
+preserve_history = false
+
+# Only if you want to sync with git
+[sync]
+remote = "origin"
+branch = "main"
+```
+
+## Syncing
+
+`shittd sync` shares your tasks between computers through a git repository. Use
+a private one, unless you'd like everyone to know what you've got to do.
+
+1. Create the repository and clone it.
+2. Set `tasks_dir` to a folder inside the clone, and add the `[sync]` section.
+3. Run `shittd sync`, and again whenever you want to send or receive changes.
+   It never runs by itself.
+
+It commits your tasks (and nothing else in the repository), merges what's on the
+remote, and pushes. If a task was changed in both places, it undoes the merge,
+tells you which one, and leaves your tasks as they were.
 
 ## Installation
 

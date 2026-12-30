@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.4.0
+
+**After upgrading, run `shittd migrate`** to bring your tasks over. Until you do,
+other commands will stop and remind you. The old file is left alone.
+
+- Tasks are now small TOML files in `~/.shittd`, one each, instead of a single
+  `~/.shittd.json`.
+- IDs are three characters, like `k3f`, and never change. `renumber` is gone.
+- New `shittd sync` shares tasks through a git repository.
+- New `shittd check` looks for problems without changing anything.
+- New optional config file: where tasks live, whether `clean` keeps finished
+  tasks, and syncing.
+- `list --project` shows one project.
+- An ID that doesn't exist is an error, rather than being ignored.
+- Mistakes such as a bad date give a short message instead of a crash.
+- Listing tasks with accents or emoji, or in a narrow terminal, no longer crashes.
+- Two copies of shittd running at once can't overwrite each other's changes.
+
+## 0.3.4
+
+- `push` and `update` replace an existing date or project, instead of only
+  filling in empty ones.
+- A bad date on the first run no longer breaks every later command.
