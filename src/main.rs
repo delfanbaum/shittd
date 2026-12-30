@@ -172,7 +172,7 @@ fn run(command: Commands) -> Result<ExitCode> {
             }
             return Ok(ExitCode::FAILURE);
         }
-        Commands::Migrate { file, dry_run } => {
+        Commands::Migrate { file, add, dry_run } => {
             let file = match file {
                 Some(file) => file,
                 None => legacy_path()?,
@@ -181,14 +181,13 @@ fn run(command: Commands) -> Result<ExitCode> {
             let store = Store::at(&config);
             let (from, to) = (file.display(), store.dir.display());
             if dry_run {
-                store.format()?;
-                migrate::check_empty(&store)?;
+                migrate::check_ready(&store, &file, add)?;
                 println!("Would move {} task(s) from {from} to {to}:", old.len());
                 for (number, task) in &old {
                     println!("{number}: {}", task.name);
                 }
             } else {
-                let moved = migrate::migrate(&store, old)?;
+                let moved = migrate::migrate(&store, &file, old, add)?;
                 println!("Moved {} task(s) from {from} to {to}:", moved.len());
                 for (number, task) in &moved {
                     println!("{number} is now {}: {}", task.id, task.name);

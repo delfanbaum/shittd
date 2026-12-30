@@ -86,8 +86,8 @@ impl Group {
 enum Modal {
     /// Adding or editing a task.
     Form(Box<Form>),
-    /// Something too long for the footer. Any key closes it.
-    Notice(String),
+    /// Something too long for the footer, and how far it's scrolled.
+    Notice { text: String, top: usize },
     /// The list of keys. Any key closes it.
     Help,
 }
@@ -189,7 +189,7 @@ impl App {
     fn warn(&mut self, text: impl Into<String>) {
         let text = text.into();
         if text.trim().contains('\n') {
-            self.modal = Some(Modal::Notice(text));
+            self.modal = Some(Modal::Notice { text, top: 0 });
         } else {
             self.message = Some(Message { text, warn: true });
         }
@@ -276,12 +276,26 @@ impl App {
         }
     }
 
-    /// Changes the selected task.
-    fn change(&mut self, change: impl FnMut(&mut Task), say: impl FnOnce(&Task) -> String) {
-        let Some(id) = self.selected.clone() else {
+    /// Changes the selected task, unless it's no longer as it is on the screen.
+    fn change(&mut self, mut change: impl FnMut(&mut Task), say: impl FnOnce(&Task) -> String) {
+        let Some(shown) = self.selected_task().cloned() else {
             return;
         };
-        match self.store.change(&[id], change) {
+        let mut stale = false;
+        let changed = self.store.change(std::slice::from_ref(&shown.id), |task| {
+            stale = *task != shown;
+            if !stale {
+                change(task);
+            }
+        });
+        match changed {
+            Ok(_) if stale => match self.reload() {
+                Ok(()) => self.warn(format!(
+                    "{}: it was changed somewhere else, so look again first.",
+                    shown.name
+                )),
+                Err(e) => self.warn(format!("{e:#}")),
+            },
             Ok(changed) => self.saved(say(&changed[0]), &changed),
             Err(e) => {
                 // It may have been changed or removed somewhere else
@@ -355,7 +369,16 @@ impl App {
         }
         match self.modal {
             Some(Modal::Form(_)) => return self.handle_form_key(key),
-            Some(_) => {
+            Some(Modal::Notice { ref mut top, .. }) => {
+                match key.code {
+                    // Drawing stops it at the end
+                    KeyCode::Down | KeyCode::Char('j') => *top += 1,
+                    KeyCode::Up | KeyCode::Char('k') => *top = top.saturating_sub(1),
+                    _ => self.modal = None,
+                }
+                return;
+            }
+            Some(Modal::Help) => {
                 self.modal = None;
                 return;
             }

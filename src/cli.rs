@@ -98,6 +98,10 @@ pub enum Commands {
         /// The old file, if it isn't ~/.shittd.json
         file: Option<PathBuf>,
 
+        /// Add them to a folder that has other tasks in it already
+        #[arg(long)]
+        add: bool,
+
         /// Show what would happen without doing it
         #[arg(long)]
         dry_run: bool,

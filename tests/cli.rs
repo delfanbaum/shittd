@@ -208,7 +208,7 @@ fn migrates_old_tasks_only_when_asked() {
     assert!(said.contains(&format!("3 is now {}: dated", tasks[0].id)));
     assert_eq!(fs::read_to_string(&old).unwrap(), OLD);
 
-    assert!(home.fail(&["migrate"]).contains("already has tasks"));
+    assert!(home.fail(&["migrate"]).contains("were already moved"));
     assert_eq!(home.tasks().len(), 3);
     // Still fine once everything is cleared out, though the old file is there
     for task in home.tasks() {
@@ -318,4 +318,70 @@ fn no_command_prints_help_when_nobody_is_there() {
     let output = Home::new().try_run(&[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Usage: shittd"));
+}
+
+const ONE_OLD: &str = r#"[{"id": 1, "name": "old", "complete": false}]"#;
+
+#[test]
+fn a_new_tasks_dir_never_hides_the_tasks_already_there() {
+    let home = Home::new();
+    fs::write(home.path().join(".shittd.json"), ONE_OLD).unwrap();
+    home.run(&["migrate"]);
+    home.run(&["add", "newer"]);
+    home.config("tasks_dir = \"~/my repo/tasks\"\n");
+    let error = home.fail(&["list"]);
+    assert!(error.contains("`tasks_dir` is now"), "{error}");
+    // Or the old file would come back without the newer task
+    assert!(home.fail(&["migrate"]).contains("were already moved"));
+
+    // The command it gives works, spaces and all
+    let command = error.lines().find(|line| line.contains("mv -n")).unwrap();
+    let status = std::process::Command::new("sh")
+        .args(["-c", command])
+        .status();
+    assert!(status.unwrap().success());
+    let listed = home.run(&["list"]);
+    assert!(
+        listed.contains("old") && listed.contains("newer"),
+        "{listed}"
+    );
+    assert!(home.tasks().is_empty());
+}
+
+#[test]
+fn old_tasks_can_join_ones_from_another_computer() {
+    let home = Home::new();
+    home.run(&["add", "from elsewhere"]);
+    fs::write(home.path().join(".shittd.json"), ONE_OLD).unwrap();
+    assert!(home.fail(&["list"]).contains("migrate --add"));
+    assert!(home.fail(&["migrate"]).contains("migrate --add"));
+    home.run(&["migrate", "--add", "--dry-run"]);
+    assert_eq!(home.tasks().len(), 1);
+    home.run(&["migrate", "--add"]);
+    assert!(home.run(&["list"]).contains("from elsewhere"));
+    home.task("old");
+    // Never twice
+    assert!(home
+        .fail(&["migrate", "--add"])
+        .contains("were already moved"));
+    assert_eq!(home.tasks().len(), 2);
+}
+
+#[test]
+fn an_interrupted_migration_can_be_run_again() {
+    let home = Home::new();
+    home.run(&["add", "from elsewhere"]);
+    let old = home.path().join(".shittd.json");
+    fs::write(&old, ONE_OLD).unwrap();
+    home.run(&["migrate", "--add"]);
+    // As if it had stopped just before the end
+    let record = home.path().join(".shittd.json.migrated");
+    let text = fs::read_to_string(&record).unwrap();
+    fs::write(&record, text.replace("done = true", "done = false")).unwrap();
+    assert!(home.fail(&["list"]).contains("was interrupted"));
+    home.run(&["migrate", "--add"]);
+    home.run(&["list"]);
+    assert_eq!(home.tasks().len(), 2);
+    home.task("from elsewhere");
+    assert_eq!(fs::read_to_string(&old).unwrap(), ONE_OLD);
 }

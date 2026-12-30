@@ -3,7 +3,8 @@
 ## 0.4.0
 
 **After upgrading, run `shittd migrate`** to bring your tasks over. Until you do,
-other commands will stop and remind you. The old file is left alone.
+other commands will stop and remind you. The old file is left alone. If you've
+already synced tasks from another computer, use `shittd migrate --add`.
 
 - Tasks are now small TOML files in `~/.shittd`, one each, instead of a single
   `~/.shittd.json`.

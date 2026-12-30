@@ -31,21 +31,40 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App) {
     draw_footer(frame, footer, app);
     match &mut app.modal {
         Some(Modal::Form(form)) => form::draw(frame, form),
-        Some(Modal::Notice(text)) => {
-            let width = typing_room(frame);
-            let lines: Vec<Line> = text
-                .trim()
-                .lines()
-                .flat_map(|line| clip(line, width.into(), usize::MAX))
-                .map(Line::from)
-                .chain([Line::default(), "any key closes this".dim().into()])
-                .collect();
-            let area = dialog(frame, "problem", TYPING_WIDTH, lines.len() as u16);
-            frame.render_widget(Paragraph::new(lines), area);
-        }
+        Some(Modal::Notice { text, top }) => draw_notice(frame, text, top),
         Some(Modal::Help) => keys::draw_help(frame, app.view),
         None => {}
     }
+}
+
+fn draw_notice(frame: &mut Frame, text: &str, top: &mut usize) {
+    let width = usize::from(typing_room(frame));
+    let lines: Vec<Line> = text
+        .trim()
+        .lines()
+        .flat_map(|line| clip(line, width, usize::MAX))
+        .map(Line::from)
+        .collect();
+    let count = lines.len();
+    let area = dialog(frame, "problem", TYPING_WIDTH, count as u16 + 2);
+    let [body, _, help] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    let hidden = count.saturating_sub(body.height.into());
+    *top = (*top).min(hidden);
+    let shown: Vec<Line> = lines.into_iter().skip(*top).collect();
+    frame.render_widget(Paragraph::new(shown), body);
+    let hint = match hidden {
+        0 => "any key closes this".to_string(),
+        _ => format!(
+            "j k scroll, {} more below · other keys close",
+            hidden - *top
+        ),
+    };
+    frame.render_widget(hint.dim(), help);
 }
 
 fn draw_header(frame: &mut Frame, area: Rect, app: &App) {

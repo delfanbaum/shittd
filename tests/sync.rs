@@ -197,6 +197,68 @@ fn says_what_is_missing() {
     assert!(a.fail(&["sync"]).contains("`other`"));
 }
 
+#[test]
+fn two_tasks_with_the_same_id_can_both_be_kept() {
+    let remote = remote();
+    let (a, b) = pair(remote.path());
+    for (home, name) in [(&a, "file taxes"), (&b, "buy milk")] {
+        home.run(&["add", name]);
+        let from = home.tasks_dir.join(format!("{}.toml", home.id(name)));
+        fs::rename(from, home.tasks_dir.join("abc.toml")).unwrap();
+    }
+    a.run(&["sync"]);
+    let error = b.fail(&["sync"]);
+    assert!(
+        error.contains("abc: \"buy milk\" here, and \"file taxes\" on the remote"),
+        "{error}"
+    );
+    // Doing what it says keeps both
+    let command = error.lines().find(|line| line.contains("  mv ")).unwrap();
+    let status = Command::new("sh").args(["-c", command]).status();
+    assert!(status.unwrap().success());
+    b.run(&["sync"]);
+    a.run(&["sync"]);
+    assert_eq!(a.id("file taxes"), "abc");
+    assert_ne!(a.id("buy milk"), "abc");
+    assert_eq!(a.tasks(), b.tasks());
+}
+
+#[test]
+fn ignored_tasks_are_reported() {
+    let remote = remote();
+    let (a, _) = pair(remote.path());
+    for rule in ["*.toml\n", "tasks/\n"] {
+        fs::write(a.path().join("repo/.git/info/exclude"), rule).unwrap();
+        a.run(&["add", "hidden"]);
+        assert!(a.fail(&["sync"]).contains("ignored by git"), "{rule}");
+        assert_eq!(a.try_run(&["check"]).status.code(), Some(1));
+    }
+}
+
+#[test]
+fn a_new_empty_remote_gets_everything() {
+    let old = remote();
+    let (a, _) = pair(old.path());
+    let new = remote();
+    let url = new.path().to_str().unwrap();
+    git(&a.tasks_dir, &["remote", "set-url", "origin", url]);
+    assert!(a.run(&["sync"]).contains("1 out"));
+    assert_eq!(log(old.path()), log(new.path()));
+}
+
+#[test]
+fn a_gitignore_with_other_rules_is_left_alone() {
+    let remote = remote();
+    let (a, _) = pair(remote.path());
+    let ignore = a.tasks_dir.join(".gitignore");
+    let text = fs::read_to_string(&ignore).unwrap();
+    fs::write(&ignore, text + "mine\n").unwrap();
+    a.run(&["add", "another"]);
+    a.run(&["sync"]);
+    let sent = git(remote.path(), &["show", "main:tasks/.gitignore"]);
+    assert!(!sent.contains("mine"), "{sent}");
+}
+
 #[cfg(feature = "mcp")]
 #[test]
 fn syncs_through_the_mcp_server() {

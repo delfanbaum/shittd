@@ -6,8 +6,9 @@
 
 use std::{
     ffi::OsStr,
+    fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Output, Stdio},
 };
 
@@ -16,7 +17,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use crate::{
     check::task_problems,
     config::{config_path, Config, SyncConfig},
-    store::{atomic_write, Store, ARCHIVE_DIR, FORMAT_FILE, LOCK_FILE, TEMP_PREFIX},
+    store::{
+        atomic_write, quoted, Problem, Store, ARCHIVE_DIR, FORMAT_FILE, LOCK_FILE, TEMP_PREFIX,
+    },
     task::Task,
 };
 
@@ -159,6 +162,31 @@ pub fn setup_problem(dir: &Path, sync: &SyncConfig) -> Result<Option<String>> {
     Ok(None)
 }
 
+/// Task files that git is told to ignore, and so would never be sent.
+pub fn ignored(dir: &Path) -> Result<Vec<Problem>> {
+    let archive = format!(":(glob){ARCHIVE_DIR}/*.toml");
+    let files = Git { dir }.run(&[
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ":(glob)*.toml",
+        &archive,
+        FORMAT_FILE,
+    ])?;
+    let files = files.split('\0').filter(|file| !file.is_empty());
+    Ok(files
+        .map(|file| Problem {
+            path: dir.join(file),
+            message: "is ignored by git, so it can't be synced. `git check-ignore -v` on it says \
+                      which rule to change"
+                .to_string(),
+        })
+        .collect())
+}
+
 pub fn sync(config: &Config) -> Result<Synced> {
     let Some(sync) = &config.sync else {
         bail!(
@@ -177,11 +205,13 @@ pub fn sync(config: &Config) -> Result<Synced> {
 
     {
         let _lock = store.lock()?;
+        stop_on(ignored(&store.dir)?, "so nothing was synced")?;
         stop_on_problems(&store, "so nothing was synced")?;
         synced.committed = commit(&store, &git)?;
     }
 
-    git.run(&["fetch", &sync.remote])
+    // Pruned, or a branch that's gone from the remote would seem to be up to date
+    git.run(&["fetch", "--prune", &sync.remote])
         .context("can't reach the remote. Your changes are committed here, so sync again later")?;
 
     // A remote that's still empty has nothing to merge
@@ -219,7 +249,10 @@ pub fn sync(config: &Config) -> Result<Synced> {
 
 fn stop_on_problems(store: &Store, so: &str) -> Result<()> {
     store.format()?;
-    let problems = task_problems(store)?;
+    stop_on(task_problems(store)?, so)
+}
+
+fn stop_on(problems: Vec<Problem>, so: &str) -> Result<()> {
     if problems.is_empty() {
         return Ok(());
     }
@@ -235,12 +268,15 @@ fn count(git: &Git, range: &str) -> Result<usize> {
 /// Commits shittd's own files, and nothing else that's changed or staged in the repository.
 fn commit(store: &Store, git: &Git) -> Result<usize> {
     let ignore = store.dir.join(".gitignore");
+    let ours = format!("{LOCK_FILE}\n{TEMP_PREFIX}*\n");
     if !ignore.exists() {
-        atomic_write(&ignore, format!("{LOCK_FILE}\n{TEMP_PREFIX}*\n").as_bytes())
+        atomic_write(&ignore, ours.as_bytes())
             .with_context(|| format!("can't write {}", ignore.display()))?;
     }
+    // If it says anything else, someone has written in it, and it's theirs to commit
+    let is_ours = fs::read_to_string(&ignore).is_ok_and(|text| text == ours);
     let archive = format!(":(glob){ARCHIVE_DIR}/*.toml");
-    let status = git.run(&[
+    let mut args = vec![
         "status",
         "--porcelain",
         "-z",
@@ -250,8 +286,11 @@ fn commit(store: &Store, git: &Git) -> Result<usize> {
         ":(glob)*.toml",
         &archive,
         FORMAT_FILE,
-        ".gitignore",
-    ])?;
+    ];
+    if is_ours {
+        args.push(".gitignore");
+    }
+    let status = git.run(&args)?;
     // Each entry is two status letters, a space and the path
     let files: Vec<String> = status
         .split('\0')
@@ -294,29 +333,67 @@ fn merge(store: &Store, git: &Git, tracking: &str) -> Result<()> {
     if conflicts.is_empty() {
         return Err(failure("merge", &output));
     }
-    let list: Vec<String> = conflicts
-        .iter()
-        .map(|file| format!("- {}", describe(git, tracking, file)))
-        .collect();
-    bail!(
-        "these changed both here and on the remote, so nothing was merged:\n{}\n\
-         Your tasks are as you left them. To sort it out, run these and edit the files git names:\n  \
-         cd {}\n  git merge -X no-renames {}\n\
-         Then commit, and run `shittd sync` again.",
-        list.join("\n"),
-        store.dir.display(),
-        tracking.trim_start_matches("refs/remotes/")
-    )
+    let top = git.run(&["rev-parse", "--show-toplevel"])?;
+    let top = Path::new(top.trim_end_matches('\n'));
+    let (mut edited, mut clashes) = (Vec::new(), Vec::new());
+    for file in conflicts {
+        let sides = ["HEAD", tracking].map(|side| task_at(git, side, file));
+        match sides {
+            // Made separately, so they only happen to have the same ID
+            [Some(here), Some(there)] if here.created != there.created => {
+                let path = top.join(file);
+                let to = path.with_file_name(format!("{}.toml", store.unused_id()?));
+                clashes.push(format!(
+                    "- {}: \"{}\" here, and \"{}\" on the remote\n  mv {} {}",
+                    id_of(file),
+                    here.name,
+                    there.name,
+                    quoted(&path),
+                    quoted(&to)
+                ));
+            }
+            [Some(here), Some(there)] if here.name != there.name => edited.push(format!(
+                "- {}: {} (\"{}\" on the remote)",
+                id_of(file),
+                here.name,
+                there.name
+            )),
+            [Some(task), _] | [_, Some(task)] => {
+                edited.push(format!("- {}: {}", id_of(file), task.name))
+            }
+            _ => edited.push(format!("- {file}")),
+        }
+    }
+    let mut said = vec!["nothing was merged, and your tasks are as you left them.".to_string()];
+    if !clashes.is_empty() {
+        said.push(format!(
+            "These are different tasks that got the same ID by chance. To keep both, give yours a \
+             new one by running the command under it:\n{}",
+            clashes.join("\n")
+        ));
+    }
+    if !edited.is_empty() {
+        said.push(format!(
+            "These changed both here and on the remote:\n{}\n\
+             To sort it out, run this and edit the files git names:\n  \
+             cd {} && git merge -X no-renames {}\n\
+             Then `git add` them and `git commit`.",
+            edited.join("\n"),
+            quoted(&store.dir),
+            tracking.trim_start_matches("refs/remotes/")
+        ));
+    }
+    said.push("After that, run `shittd sync` again.".to_string());
+    bail!("{}", said.join("\n\n"))
 }
 
-/// `k3f: Buy milk`, or just the path if it isn't a task on either side.
-fn describe(git: &Git, tracking: &str, file: &str) -> String {
-    let name = ["HEAD", tracking].iter().find_map(|side| {
-        let text = git.ask(&["show", &format!("{side}:{file}")]).ok()??;
-        Some(toml::from_str::<Task>(&text).ok()?.name)
-    });
-    match (name, PathBuf::from(file).file_stem()) {
-        (Some(name), Some(id)) => format!("{}: {name}", id.to_string_lossy()),
-        _ => file.to_string(),
-    }
+/// The task in this file on one side of a merge, if it's there and can be read.
+fn task_at(git: &Git, side: &str, file: &str) -> Option<Task> {
+    let text = git.ask(&["show", &format!("{side}:{file}")]).ok()??;
+    toml::from_str(&text).ok()
+}
+
+fn id_of(file: &str) -> String {
+    let stem = Path::new(file).file_stem().unwrap_or_default();
+    stem.to_string_lossy().into_owned()
 }

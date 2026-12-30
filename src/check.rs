@@ -7,7 +7,7 @@ use anyhow::Result;
 use crate::{
     config::Config,
     store::{Problem, Store, ARCHIVE_DIR},
-    sync::setup_problem,
+    sync::{ignored, setup_problem},
 };
 
 /// Everything wrong with the tasks folder and, if it's set up, syncing.
@@ -34,6 +34,8 @@ pub fn check(config: &Config) -> Result<Vec<Problem>> {
                 path: "sync".into(),
                 message,
             });
+        } else {
+            problems.extend(ignored(&store.dir)?);
         }
     }
     Ok(problems)

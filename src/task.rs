@@ -98,9 +98,13 @@ pub fn parse_date(value: &str) -> Result<Date, String> {
         return Ok(time.to_zoned_datetime(TimeZone::system()).date());
     }
     // Unlike `parse`, this allows 2027-1-31
-    Date::strptime("%Y-%m-%d", value).map_err(|_| {
-        format!("`{value}` isn't a date. Use `today`, `tomorrow`, or a date like 2027-01-31")
-    })
+    Date::strptime("%Y-%m-%d", value)
+        .ok()
+        // It also allows 27-01-31, as in the year 27
+        .filter(|date| date.year() >= 1000)
+        .ok_or_else(|| {
+            format!("`{value}` isn't a date. Use `today`, `tomorrow`, or a date like 2027-01-31")
+        })
 }
 
 pub fn task_in_project(task: &Task, project: &str) -> bool {
@@ -144,7 +148,15 @@ mod tests {
         for good in ["2030-01-05", "2030-1-5"] {
             assert_eq!(parse_date(good), Ok(day), "{good}");
         }
-        for bad in ["", "2030-02-30", "2030-01-05x", "yesterday", "todayish"] {
+        for bad in [
+            "",
+            "2030-02-30",
+            "2030-01-05x",
+            "27-01-31",
+            "0027-01-31",
+            "yesterday",
+            "todayish",
+        ] {
             assert!(parse_date(bad).is_err(), "{bad}");
         }
     }

@@ -14,8 +14,9 @@ use anyhow::{bail, Context, Result};
 use jiff::{civil::Date, Timestamp, ToSpan};
 
 use crate::{
-    config::{legacy_path, Config},
+    config::{default_tasks_dir, legacy_path, Config},
     dates::{task_in_timeframe, Timeframe},
+    migrate::Record,
     task::{is_valid_id, order_tasks, random_id, task_in_project, Task},
 };
 
@@ -80,22 +81,61 @@ pub struct Store {
 }
 
 impl Store {
-    /// The configured tasks, unless there are older ones that haven't been migrated.
+    /// The configured tasks, unless there are others that would be left behind: ones that haven't
+    /// been migrated, or in the default folder when this one is new.
     pub fn open(config: &Config) -> Result<Store> {
         let store = Store::at(config);
-        if store.format()?.is_none() {
-            let old = legacy_path()?;
-            if old.exists() {
-                bail!(
+        let new = store.format()?.is_none();
+        let old = legacy_path()?;
+        if old.exists() {
+            match Record::read(&old)? {
+                Some(record) if record.done => {}
+                Some(_) => bail!(
+                    "moving your tasks from {} was interrupted. Run `shittd migrate` again to \
+                     start it over.",
+                    old.display()
+                ),
+                None if new => bail!(
                     "your tasks are still in {}, and this version keeps them in {}.\n\
                      Run `shittd migrate` to move them over, or `shittd migrate --dry-run` to see \
                      what it would do.\nTo start afresh instead, rename the old file.",
                     old.display(),
                     store.dir.display()
-                );
+                ),
+                None => bail!(
+                    "there are older tasks in {} that aren't in {} yet.\n\
+                     Run `shittd migrate --add` to add them to the ones there.\nTo leave them out \
+                     instead, rename the old file.",
+                    old.display(),
+                    store.dir.display()
+                ),
             }
         }
+        if new {
+            store.stop_if_stranding()?;
+        }
         Ok(store)
+    }
+
+    /// Stops if this folder is new and there are tasks in the default one, as they'd seem to vanish.
+    pub fn stop_if_stranding(&self) -> Result<()> {
+        let default = Store::in_dir(default_tasks_dir()?);
+        if default.dir == self.dir
+            || self.format()?.is_some()
+            || !default.dir.join(FORMAT_FILE).exists()
+            || default.used_ids()?.is_empty()
+        {
+            return Ok(());
+        }
+        let (from, to) = (quoted(&default.dir), quoted(&self.dir));
+        bail!(
+            "your tasks are in {}, but `tasks_dir` is now {}.\nTo move them there, run:\n  \
+             mkdir -p {to} && mv -n {from}/* {from}/{FORMAT_FILE} {to}/\n\
+             To start a separate list there instead, run:\n  \
+             mkdir -p {to} && echo {FORMAT} > {to}/{FORMAT_FILE}",
+            default.dir.display(),
+            self.dir.display()
+        );
     }
 
     /// The configured tasks folder, without looking for older tasks.
@@ -103,6 +143,13 @@ impl Store {
         Store {
             dir: config.tasks_dir.clone(),
             preserve_history: config.preserve_history,
+        }
+    }
+
+    pub fn in_dir(dir: PathBuf) -> Store {
+        Store {
+            dir,
+            preserve_history: false,
         }
     }
 
@@ -168,11 +215,17 @@ impl Store {
             })
             .collect();
         let lock = self.lock()?;
-        self.insert(&lock, tasks)
+        self.insert(&lock, tasks, |_| Ok(()))
     }
 
-    /// Saves new tasks, all or none, giving each an ID and keeping their order.
-    pub fn insert(&self, _lock: &StoreLock, mut tasks: Vec<Task>) -> Result<Vec<Task>> {
+    /// Saves new tasks, all or none, giving each an ID and keeping their order. `before` sees them
+    /// with their IDs just before they're saved, and can stop it.
+    pub fn insert(
+        &self,
+        _lock: &StoreLock,
+        mut tasks: Vec<Task>,
+        before: impl FnOnce(&[Task]) -> Result<()>,
+    ) -> Result<Vec<Task>> {
         if tasks.iter().any(|task| task.name.trim().is_empty()) {
             bail!("a task needs a name");
         }
@@ -181,16 +234,35 @@ impl Store {
             task.id = new_id(&mut used)?;
             task.created += i.microseconds();
         }
-        for (i, task) in tasks.iter().enumerate() {
-            if let Err(e) = self.write(task) {
-                for written in &tasks[..i] {
-                    let _ = fs::remove_file(self.path(&written.id));
+        before(&tasks)?;
+        let saved = tasks.iter().try_for_each(|task| self.write(task));
+        if let Err(e) = saved.and_then(|()| self.mark_format()) {
+            // The IDs are new, so these can only be the ones just written
+            for task in &tasks {
+                let _ = fs::remove_file(self.path(&task.id));
+            }
+            return Err(e);
+        }
+        Ok(tasks)
+    }
+
+    /// Removes the files of these tasks, if they're there.
+    pub fn remove(&self, _lock: &StoreLock, ids: &[String]) -> Result<()> {
+        for id in ids.iter().filter(|id| is_valid_id(id)) {
+            let path = self.path(id);
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                    return Err(e).with_context(|| format!("can't remove {}", path.display()));
                 }
-                return Err(e);
+                _ => {}
             }
         }
-        self.mark_format()?;
-        Ok(tasks)
+        Ok(())
+    }
+
+    /// An ID that no task here has.
+    pub fn unused_id(&self) -> Result<String> {
+        new_id(&mut self.used_ids()?)
     }
 
     /// Changes the tasks with these IDs. If any of them can't be found, nothing is changed.
@@ -280,6 +352,17 @@ impl Store {
             used.extend(task_files(&dir)?.iter().filter_map(|path| stem(path)));
         }
         Ok(used)
+    }
+}
+
+/// A path to paste into a shell.
+pub fn quoted(path: &Path) -> String {
+    let path = path.display().to_string();
+    let plain = |c: char| c.is_alphanumeric() || "/._-+".contains(c);
+    if path.chars().all(plain) {
+        path
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
     }
 }
 

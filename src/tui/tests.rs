@@ -396,6 +396,46 @@ fn sync_reports_how_it_went() {
 }
 
 #[test]
+fn a_change_made_elsewhere_is_not_overwritten() {
+    let f = Fixture::new();
+    let id = f.add("a", None, Some(1));
+    let mut app = f.app();
+    for key in ["L", "t"] {
+        f.store()
+            .change(std::slice::from_ref(&id), |task| {
+                task.due_date = Some(task.due_date.unwrap() + 30.days());
+            })
+            .unwrap();
+        let due = f.due(&id);
+        keys(&mut app, key);
+        assert!(message(&app).contains("somewhere else"));
+        assert_eq!(f.due(&id), due);
+    }
+    // Now it's as shown
+    keys(&mut app, "L");
+    assert_eq!(f.due(&id), Some(62));
+}
+
+#[test]
+fn long_problems_scroll() {
+    let f = Fixture::new();
+    let mut app = f.app();
+    let lines: Vec<String> = (0..40).map(|i| format!("line {i:02}")).collect();
+    app.warn(lines.join("\n"));
+    let shown = screen(&mut app, 80, 20);
+    assert!(
+        shown.contains("line 00") && shown.contains("more below"),
+        "{shown}"
+    );
+    keys(&mut app, &"j".repeat(60));
+    assert!(screen(&mut app, 80, 20).contains("line 39"));
+    keys(&mut app, "k");
+    assert!(!screen(&mut app, 80, 20).contains("line 39"));
+    keys(&mut app, "x");
+    assert!(app.modal.is_none());
+}
+
+#[test]
 fn fits_any_terminal() {
     let f = Fixture::new();
     let long = "é".repeat(60) + " ☕ 日本語 and quite a few more words after that";

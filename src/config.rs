@@ -71,6 +71,11 @@ pub fn legacy_path() -> Result<PathBuf> {
     Ok(home()?.join(".shittd.json"))
 }
 
+/// Where tasks go when there's no `tasks_dir`.
+pub fn default_tasks_dir() -> Result<PathBuf> {
+    Ok(home()?.join(".shittd"))
+}
+
 impl Config {
     pub fn load() -> Result<Config> {
         let path = config_path()?;

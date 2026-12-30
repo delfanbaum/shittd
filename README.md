@@ -73,8 +73,10 @@ Each task is a small TOML file in `~/.shittd`, named after its ID.
 
 **Upgrading from before 0.4?** Your tasks were in `~/.shittd.json`. Run
 `shittd migrate --dry-run` to see what will happen, then `shittd migrate`. It
-leaves the old file alone. If you want your tasks in a git repository, set
-`tasks_dir` (below) first.
+leaves the old file alone, and notes that it's done in `~/.shittd.json.migrated`
+beside it. If you want your tasks in a git repository, set `tasks_dir` (below)
+first. If that already has tasks from another computer, `shittd migrate --add`
+adds this one's to them.
 
 ## Configuration
 
