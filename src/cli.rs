@@ -49,7 +49,7 @@ pub enum Commands {
         #[arg(value_name = "TASK_ID")]
         tasks: Vec<String>,
     },
-    /// Pushes task(s) off to the following day, or optionally a specific calendar date
+    /// Pushes task(s) off to tomorrow, or optionally a specific calendar date
     #[command(arg_required_else_help = true)]
     Push {
         #[arg(value_name = "TASK_ID")]
