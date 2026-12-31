@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The TUI has more color and more room: each project has its own color, the
+  selected task has a bar beside it, and each day says how many tasks are left.
+
 ## 0.4.0
 
 **After upgrading, run `shittd migrate`** to bring your tasks over. Until you do,

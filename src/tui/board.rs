@@ -11,7 +11,7 @@ use ratatui::{
 };
 
 use super::{
-    ui::{clip, ends},
+    ui::{clip, ends, project_color},
     App, Group,
 };
 use crate::{dates::day_name, task::Task, workload::overbooked};
@@ -21,8 +21,8 @@ const DAYS: i32 = 4;
 const LATER: usize = DAYS as usize;
 const NO_DATE: usize = LATER + 1;
 const COLUMNS: usize = NO_DATE + 1;
-/// Four columns fit in 80.
-const MIN_WIDTH: u16 = 18;
+/// Four columns fit in 80, margins included.
+const MIN_WIDTH: u16 = 17;
 const MAX_WIDTH: u16 = 40;
 /// The height of a card, borders included: two lines of name, and one for the project and date.
 const CARD: u16 = 5;
@@ -119,10 +119,12 @@ fn head(column: usize, today: Date) -> (String, Style) {
 fn draw_card(frame: &mut Frame, area: Rect, task: &Task, today: Date, style: Style, on: bool) {
     let overdue = Group::of(task, today) == Group::Overdue;
     let mut style = if overdue { Style::new().red() } else { style };
-    let mut block = Block::bordered().padding(Padding::horizontal(1));
+    let mut block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .padding(Padding::horizontal(1));
     if on {
         style = style.add_modifier(Modifier::BOLD);
-        block = block.border_type(BorderType::Double);
+        block = block.border_type(BorderType::Thick);
     }
     block = block.border_style(style);
     if task.complete {
@@ -151,8 +153,10 @@ fn draw_card(frame: &mut Frame, area: Rect, task: &Task, today: Date, style: Sty
         _ => Span::default(),
     };
     let room = width.saturating_sub(date.width() + 1);
-    let project = clip(task.project.as_deref().unwrap_or_default(), room, 1).remove(0);
-    lines.push(ends(project.dim().into(), date, width));
+    let project = task.project.as_deref();
+    let color = project.map_or(Color::Reset, project_color);
+    let project = clip(project.unwrap_or_default(), room, 1).remove(0);
+    lines.push(ends(project.fg(color).into(), date, width));
     frame.render_widget(Paragraph::new(lines), inner);
 }
 

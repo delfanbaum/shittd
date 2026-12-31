@@ -12,7 +12,7 @@ use ratatui::{
 
 use super::{
     field::Field,
-    ui::{clip, dialog, typing_room, TYPING_WIDTH},
+    ui::{clip, dialog, typing_room, ACCENT, TYPING_WIDTH},
     App, Modal,
 };
 use crate::task::{parse_date, Changes};
@@ -175,7 +175,12 @@ pub(super) fn draw(frame: &mut Frame, form: &mut Form) {
             Layout::horizontal([Constraint::Length(LABEL_WIDTH), Constraint::Min(0)])
                 .areas(areas[i]);
         let text = Line::from(LABELS[i]);
-        frame.render_widget(if i == form.at { text.bold() } else { text }, label);
+        let text = if i == form.at {
+            text.fg(ACCENT).bold()
+        } else {
+            text
+        };
+        frame.render_widget(text, label);
         form.fields[i].draw(frame, area);
     }
     let error: Vec<Line> = error.into_iter().map(Line::from).collect();

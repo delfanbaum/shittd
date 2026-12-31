@@ -3,14 +3,14 @@
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style, Stylize},
-    text::Line,
+    text::{Line, Span},
     widgets::Paragraph,
     Frame,
 };
 use textwrap::core::display_width;
 
 use super::{
-    ui::{clip, ends, pad},
+    ui::{clip, ends, pad, project_color, ACCENT},
     when, App, Group,
 };
 use crate::{
@@ -20,28 +20,35 @@ use crate::{
     workload::{overbooked, Overbooked},
 };
 
-/// `> [ ] `
+/// `▌ [ ] `
 const MARK: usize = 6;
 const GAP: usize = 2;
 
-fn heading(group: Group, app: &App, too_much: Option<&Overbooked>, width: usize) -> Line<'static> {
+fn heading(
+    group: Group,
+    count: usize,
+    app: &App,
+    too_much: Option<&Overbooked>,
+    width: usize,
+) -> Line<'static> {
     let name = match group {
         Group::Overdue => "Overdue".red(),
         Group::Day(day) => {
             let (name, date) = (when(day, app.today), day_name(day, app.today));
             if name == date {
-                date.into()
+                date.fg(ACCENT)
             } else if name == "today" {
                 format!("Today · {date}").yellow()
             } else {
-                format!("Tomorrow · {date}").into()
+                format!("Tomorrow · {date}").fg(ACCENT)
             }
         }
         Group::NoDate => "No date".into(),
         Group::Past => "Finished earlier".dim(),
     };
-    let count = too_much.map(|day| format!("{} tasks, limit {}", day.count, day.limit));
-    ends(name.bold().into(), count.unwrap_or_default().red(), width)
+    let line = Line::from(vec![name.bold(), format!("  {count}").dim()]);
+    let over = too_much.map(|day| format!("{} tasks, limit {}", day.count, day.limit));
+    ends(line, over.unwrap_or_default().red(), width)
 }
 
 /// A task on as many lines as its name needs.
@@ -52,27 +59,31 @@ fn rows(task: &Task, selected: bool, width: usize, project_width: usize) -> Vec<
         Some(project) => clip(project, project_width, names.len()),
         None => Vec::new(),
     };
+    let color = task.project.as_deref().map(project_color);
     let mut style = Style::new();
     if task.complete {
         style = style.add_modifier(Modifier::DIM);
-    }
-    if selected {
-        style = style.add_modifier(Modifier::REVERSED);
+    } else if selected {
+        style = style.add_modifier(Modifier::BOLD);
     }
     names
         .iter()
         .enumerate()
         .map(|(i, name)| {
-            let mark = match (i, selected, task.complete) {
-                (0, true, false) => "> [ ] ",
-                (0, true, true) => "> [x] ",
-                (0, false, false) => "  [ ] ",
-                (0, false, true) => "  [x] ",
-                _ => "      ",
+            let bar = if selected { "▌ " } else { "  " };
+            let check = match (i, task.complete) {
+                (0, false) => "[ ] ",
+                (0, true) => "[x] ",
+                _ => "    ",
             };
-            let project = projects.get(i).map_or("", String::as_str);
-            let text = format!("{mark}{}  {project}", pad(name, room));
-            Line::styled(pad(&text, width), style)
+            let mut spans = vec![
+                bar.fg(ACCENT),
+                Span::styled(format!("{check}{}  ", pad(name, room)), style),
+            ];
+            if let (Some(project), Some(color)) = (projects.get(i), color) {
+                spans.push(Span::styled(project.clone(), style.fg(color)));
+            }
+            Line::from(spans)
         })
         .collect()
 }
@@ -110,7 +121,13 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &mut App) {
                 _ => None,
             };
             let too_much = too_much.iter().find(|over| Some(over.day) == day);
-            lines.push(heading(group, app, too_much, width));
+            // What's left to do, except where it's all finished
+            let count = visible
+                .iter()
+                .filter(|task| Group::of(task, app.today) == group)
+                .filter(|task| group == Group::Past || !task.complete)
+                .count();
+            lines.push(heading(group, count, app, too_much, width));
             last = Some(group);
         }
         let selected = app.selected.as_ref() == Some(&task.id);

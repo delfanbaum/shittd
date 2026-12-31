@@ -114,7 +114,7 @@ fn the_list_is_grouped_by_day() {
         &[
             "4 to do  ·  2 due by today  ·  all projects",
             "Overdue",
-            "> [ ] late",
+            "▌ [ ] late",
             "Today ·",
             "  [ ] now",
             &day_name(today() + 10.days(), today()),

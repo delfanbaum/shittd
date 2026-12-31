@@ -1,6 +1,6 @@
 [package]
 name = "shittd"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 # File locks need this.
 rust-version = "1.89"

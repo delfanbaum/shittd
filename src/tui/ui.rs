@@ -1,24 +1,48 @@
 //! The parts of the screen around the list or board, and what they all draw with.
 
 use ratatui::{
-    layout::{Constraint, Layout, Rect},
+    layout::{Constraint, Layout, Margin, Rect},
     style::{Color, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Padding, Paragraph},
+    widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph},
     Frame,
 };
 use textwrap::core::display_width;
 
 use super::{board, form, keys, list, when, App, Modal, View};
 
+/// Only the terminal's own colors are used, so that they follow its theme.
+pub(super) const ACCENT: Color = Color::Cyan;
+/// The space left at each side of the screen.
+const MARGIN: u16 = 2;
+/// None of red or yellow, which mean something here.
+const PROJECT_COLORS: [Color; 6] = [
+    Color::Green,
+    Color::Blue,
+    Color::Magenta,
+    Color::Cyan,
+    Color::LightBlue,
+    Color::LightMagenta,
+];
+
+/// A project's color, which is the same every time.
+pub(super) fn project_color(project: &str) -> Color {
+    let hash = project.bytes().fold(0_usize, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(byte.into())
+    });
+    PROJECT_COLORS[hash % PROJECT_COLORS.len()]
+}
+
 pub(super) fn draw(frame: &mut Frame, app: &mut App) {
-    let [header, body, detail, footer] = Layout::vertical([
+    let screen = frame.area().inner(Margin::new(MARGIN, 0));
+    let [header, _, body, detail, footer] = Layout::vertical([
         Constraint::Length(2),
+        Constraint::Length(1),
         Constraint::Min(3),
         Constraint::Length(2),
         Constraint::Length(1),
     ])
-    .areas(frame.area());
+    .areas(screen);
     draw_header(frame, header, app);
     if app.selected.is_none() {
         draw_empty(frame, body, app);
@@ -85,13 +109,15 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     if !app.show_finished {
         parts.push("finished hidden".to_string());
     }
-    let mut line = Line::from(vec!["shittd".bold(), "  ".into()]);
+    let mut line = Line::from(vec!["shittd".fg(ACCENT).bold(), "  ".into()]);
     line.push_span(parts.join("  ·  "));
     if !app.problems.is_empty() {
         let count = app.problems.len();
         line.push_span(format!("  ·  {count} unreadable, see `shittd check`").red());
     }
-    let block = Block::new().borders(Borders::BOTTOM);
+    let block = Block::new()
+        .borders(Borders::BOTTOM)
+        .border_style(Style::new().dim());
     frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
@@ -108,13 +134,15 @@ fn draw_empty(frame: &mut Frame, area: Rect, app: &App) {
 fn draw_detail(frame: &mut Frame, area: Rect, app: &App) {
     let task = app.selected_task();
     let text = task.map(|task| list::detail(task, app, area.width.into()));
-    let block = Block::new().borders(Borders::TOP);
+    let block = Block::new()
+        .borders(Borders::TOP)
+        .border_style(Style::new().dim());
     let line = Line::from(text.unwrap_or_default()).dim();
     frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
-    let line = match &app.message {
+    let line: Line = match &app.message {
         Some(message) => {
             let color = if message.warn {
                 Color::Red
@@ -122,9 +150,9 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
                 Color::Green
             };
             let text = clip(&message.text, area.width.into(), 1).remove(0);
-            Span::styled(text, Style::new().fg(color))
+            Span::styled(text, Style::new().fg(color)).into()
         }
-        None => keys::footer(app, area.width).dim(),
+        None => keys::footer(app, area.width),
     };
     frame.render_widget(line, area);
 }
@@ -155,7 +183,8 @@ pub(super) fn dialog(frame: &mut Frame, title: &str, width: u16, rows: u16) -> R
     };
     frame.render_widget(Clear, area);
     let block = Block::bordered()
-        .title(format!(" {title} ").bold())
+        .border_type(BorderType::Rounded)
+        .title(format!(" {title} ").fg(ACCENT).bold())
         .padding(Padding::horizontal(1));
     let inner = block.inner(area);
     frame.render_widget(block, area);

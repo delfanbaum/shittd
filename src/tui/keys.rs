@@ -1,8 +1,16 @@
 //! The `?` list and the footer.
 
-use ratatui::{style::Stylize, text::Line, widgets::Paragraph, Frame};
+use ratatui::{
+    style::Stylize,
+    text::{Line, Span},
+    widgets::Paragraph,
+    Frame,
+};
 
-use super::{ui::dialog, App, View};
+use super::{
+    ui::{dialog, ACCENT},
+    App, View,
+};
 
 const KEY_WIDTH: usize = 11;
 const WHAT_WIDTH: usize = 40;
@@ -31,7 +39,7 @@ pub(super) fn draw_help(frame: &mut Frame, view: View) {
     let lines: Vec<Line> = keys
         .iter()
         .map(|(key, what)| {
-            let mut line = Line::from(format!("{key:<KEY_WIDTH$}").bold());
+            let mut line = Line::from(format!("{key:<KEY_WIDTH$}").fg(ACCENT).bold());
             line.push_span(*what);
             line
         })
@@ -44,7 +52,7 @@ pub(super) fn draw_help(frame: &mut Frame, view: View) {
 
 /// The main keys, as many as fit in `width`. `?` and `q` always come last, so that a narrow
 /// terminal still says where to find the rest.
-pub(super) fn footer(app: &App, width: u16) -> String {
+pub(super) fn footer(app: &App, width: u16) -> Line<'static> {
     const LAST: &str = "? more · q quit";
     let view = format!("v {}", app.view.next().name());
     let mut keys = vec![
@@ -67,5 +75,19 @@ pub(super) fn footer(app: &App, width: u16) -> String {
         }
         line = longer;
     }
-    line + LAST
+    styled(&(line + LAST))
+}
+
+/// Makes the key in each `key what` stand out from what it does.
+fn styled(footer: &str) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (i, part) in footer.split(" · ").enumerate() {
+        if i > 0 {
+            spans.push(Span::from(" · ").dim());
+        }
+        let (key, what) = part.split_once(' ').unwrap_or((part, ""));
+        spans.push(key.to_string().fg(ACCENT));
+        spans.push(format!(" {what}").dim());
+    }
+    Line::from(spans)
 }
