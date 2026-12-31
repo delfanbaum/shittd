@@ -80,10 +80,11 @@ pub fn is_valid_id(id: &str) -> bool {
     id.len() == ID_LENGTH && id.bytes().all(|b| ID_ALPHABET.contains(&b))
 }
 
-/// Incomplete tasks first, then by due date, then in the order they were added
+/// Incomplete tasks first, then by due date with undated ones last, then in the order they were added
 pub fn order_tasks(tasks: &mut [Task]) {
     tasks.sort_by(|a, b| {
-        (a.complete, a.due_date, a.created, &a.id).cmp(&(b.complete, b.due_date, b.created, &b.id))
+        let key = |t: &Task| (t.complete, t.due_date.is_none(), t.due_date, t.created);
+        key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id))
     });
 }
 
@@ -130,16 +131,17 @@ mod tests {
     #[test]
     fn orders_by_complete_then_date_then_age() {
         let mut tasks = vec![
-            task("f", true, Some("2030-01-01"), 1),
-            task("e", true, None, 1),
+            task("e", true, Some("2030-01-01"), 1),
+            task("g", true, None, 1),
             task("d", false, Some("2030-01-02"), 1),
             task("b", false, Some("2030-01-01"), 2),
             task("c", false, Some("2030-01-01"), 3),
-            task("a", false, None, 9),
+            task("a", false, Some("2029-12-31"), 9),
+            task("d2", false, None, 0),
         ];
         order_tasks(&mut tasks);
         let ids: String = tasks.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, "abcdef");
+        assert_eq!(ids, "abcdd2eg");
     }
 
     #[test]
