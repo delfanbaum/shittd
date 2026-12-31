@@ -5,6 +5,8 @@
 - Fix the WASI build, which couldn't find your home folder or change a task.
 - The TUI has more color and more room: each project has its own color, the
   selected task has a bar beside it, and each day says how many tasks are left.
+- The table that `list` and other commands print has matching colors, and rounded
+  corners. Set `NO_COLOR` to turn the colors off.
 
 ## 0.4.0
 

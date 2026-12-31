@@ -10,12 +10,13 @@ use ratatui::{
 use textwrap::core::display_width;
 
 use super::{board, form, keys, list, when, App, Modal, View};
+use crate::display::project_color_index;
 
 /// Only the terminal's own colors are used, so that they follow its theme.
 pub(super) const ACCENT: Color = Color::Cyan;
 /// The space left at each side of the screen.
 const MARGIN: u16 = 2;
-/// None of red or yellow, which mean something here.
+/// None of red or yellow, which mean something here. The table's are in the same order.
 const PROJECT_COLORS: [Color; 6] = [
     Color::Green,
     Color::Blue,
@@ -27,10 +28,7 @@ const PROJECT_COLORS: [Color; 6] = [
 
 /// A project's color, which is the same every time.
 pub(super) fn project_color(project: &str) -> Color {
-    let hash = project.bytes().fold(0_usize, |hash, byte| {
-        hash.wrapping_mul(31).wrapping_add(byte.into())
-    });
-    PROJECT_COLORS[hash % PROJECT_COLORS.len()]
+    PROJECT_COLORS[project_color_index(project)]
 }
 
 pub(super) fn draw(frame: &mut Frame, app: &mut App) {
