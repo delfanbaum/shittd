@@ -182,7 +182,11 @@ impl Store {
             .write(true)
             .open(&path)
             .with_context(context)?;
-        file.lock().with_context(context)?;
+        match file.lock() {
+            // WASI has no file locks, so writes there go ahead without one.
+            Err(e) if cfg!(target_family = "wasm") && e.kind() == io::ErrorKind::Unsupported => {}
+            locked => locked.with_context(context)?,
+        }
         Ok(StoreLock { _file: file })
     }
 
@@ -453,7 +457,11 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> io::Result<()> {
         .tempfile_in(dir)?;
     temp.write_all(contents)?;
     if let Ok(existing) = fs::metadata(path) {
-        temp.as_file().set_permissions(existing.permissions())?;
+        match temp.as_file().set_permissions(existing.permissions()) {
+            // WASI has no file permissions to carry over.
+            Err(e) if cfg!(target_family = "wasm") && e.kind() == io::ErrorKind::Unsupported => {}
+            set => set?,
+        }
     }
     temp.as_file().sync_all()?;
     temp.persist(path).map_err(|e| e.error)?;

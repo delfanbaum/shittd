@@ -49,6 +49,8 @@ struct ConfigFile {
 
 fn home() -> Result<PathBuf> {
     env::home_dir()
+        // The standard library doesn't look for one under WASI
+        .or_else(|| env::var_os("HOME").map(PathBuf::from))
         .filter(|home| !home.as_os_str().is_empty())
         .context("can't find your home folder")
 }

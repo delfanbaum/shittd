@@ -2,6 +2,7 @@
 
 ## 0.4.1
 
+- Fix the WASI build, which couldn't find your home folder or change a task.
 - The TUI has more color and more room: each project has its own color, the
   selected task has a bar beside it, and each day says how many tasks are left.
 

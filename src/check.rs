@@ -22,7 +22,8 @@ pub fn check(config: &Config) -> Result<Vec<Problem>> {
         Ok(meta) if !meta.is_dir() => {
             return Ok(vec![dir_problem("should be a folder, but it's a file")]);
         }
-        Ok(meta) if meta.permissions().readonly() => {
+        // WASI has no file permissions, so everything looks read-only
+        Ok(meta) if !cfg!(target_family = "wasm") && meta.permissions().readonly() => {
             problems.push(dir_problem("can't be written to. Check its permissions"));
         }
         _ => {}

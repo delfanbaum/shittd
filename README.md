@@ -15,6 +15,16 @@ cargo install shittd
 Or clone the repo and run `cargo install --path <path-to-clone>`. Add
 `--no-default-features` for just the commands, without the TUI.
 
+That is also how to build for [a-Shell](https://holzschu.github.io/a-Shell_iOS/)
+on iOS:
+
+```
+rustup target add wasm32-wasip1
+cargo build --release --no-default-features --target wasm32-wasip1
+```
+
+Under WASI, `shittd sync` doesn't work, and writes are made without a lock.
+
 ## Upgrading from before 0.4
 
 Your tasks used to be in `~/.shittd.json`, and now each one has its own file. To
